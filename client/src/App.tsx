@@ -24,11 +24,28 @@ HELP_NOT_NOW,
 HELP_CAVEATS,
 howToFor,
 videoFor,
+type Block,
 type DayPlan,
 type Slot,
 type SupersetBlock,
 } from "./program";
 import { buildExerciseCatalog, MUSCLES } from "./catalog";
+import {
+  ISSUE_GUIDANCE,
+  LEGACY_SCHEDULE,
+  TEMPLATE_TITLES,
+  WEEKDAYS,
+  goalLabels,
+  issueLabels,
+  labelFor,
+  musicLabels,
+  personalMilestones,
+  personalPhaseGuidance,
+  EXPERIENCE_LEVELS,
+  type Profile,
+  type Routine,
+} from "./profile";
+import { OnboardingChat } from "./onboarding";
 
 // Hard rule (user direction, 2026-12-03): a superset block never
 // renders more than MAX_SUPERSET_ROWS rows — head items + slots + tail
@@ -882,12 +899,14 @@ function ChecklistItem({
 // 2. Skip when bored. A small next-pick control beside the logos
 //    advances to the next playlist in this week's order; the skip
 //    count is remembered per day on this device.
-// High-energy rock leads: the user listens to rock, so the rock
-// playlists head the strength-day pools and the Thursday intervals,
-// and sit in the Tuesday run pool too. The earlier picks (Beast Mode,
-// Gym Hits, Workout, Hip-Hop Workout, Pop Workout) stay in the pools
-// behind them. URLs supplied and verified by the user — never invented;
-// the reshuffle and the skip only reorder this verified set.
+// Music taste is the person's own, answered in setup: the pools
+// below are the verified built-in picks, tagged by genre, and a
+// personalised profile only ever sees the genres they chose (their
+// own playlist link, if they gave one, leads). A legacy profile —
+// an install that predates personal setup — keeps the original
+// rock-led pools exactly as they were. URLs are supplied and
+// verified, never invented; the reshuffle and the skip only
+// reorder this verified set.
 
 // The two brand marks, drawn as plain geometry so they render the
 // way the real app icons look: Apple Music is the red gradient tile
@@ -938,38 +957,45 @@ function SpotifyLogo() {
 const SPOTIFY_ROCK_METAL = {
   url: "https://open.spotify.com/playlist/4HXMwjpN9Upgv0jOegcmjH",
   name: "Rock/Metal workout",
+  genres: ["rock", "metal"],
 };
 const SPOTIFY_ROCK_ROUTINE = {
   url: "https://open.spotify.com/playlist/6coEglFkevihuQThiqWy7z",
   name: "Workout rock routine",
+  genres: ["rock"],
 };
 const BEAST_MODE = {
   url: "https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP",
   name: "Beast Mode",
+  genres: ["workout-mixes", "hip-hop"],
 };
 const SPOTIFY_WORKOUT = {
   url: "https://open.spotify.com/playlist/37i9dQZF1DX70RN3TfWWJh",
   name: "Workout",
+  genres: ["workout-mixes", "pop"],
 };
 const GYM_HITS = {
   url: "https://open.spotify.com/playlist/37i9dQZF1DXdxcBWuJkbcy",
   name: "Gym Hits",
+  genres: ["workout-mixes", "pop"],
 };
 const APPLE_ROCK_WORKOUT = {
   url: "https://music.apple.com/us/playlist/rock-workout/pl.8d242be9aec24ae191687f05251d2001",
   name: "Rock Workout",
+  genres: ["rock", "metal"],
 };
 const HIP_HOP_WORKOUT = {
   url: "https://music.apple.com/us/playlist/hip-hop-workout/pl.4c62f568a0d64293a9c362037175c09b",
   name: "Hip-Hop Workout",
+  genres: ["hip-hop"],
 };
 const POP_WORKOUT = {
   url: "https://music.apple.com/us/playlist/pop-workout/pl.daa788c0ab3841febf12046d5bd67546",
   name: "Pop Workout",
+  genres: ["pop"],
 };
 
-// Pools per session type, ordered by best fit first: rock first on
-// strength days and intervals, in the mix on the long run. Only the
+// Pools per session type, ordered by best fit first. Only the
 // verified playlists above are ever used: the weekly reshuffle and
 // the skip only reorder them, they never invent.
 const PLAYLIST_POOLS: Record<
@@ -1030,13 +1056,34 @@ function PlaylistButtons({
   week,
   cycle,
   dateKey,
+  profile,
 }: {
   dayIndex: number;
   week: number;
   cycle: number;
   dateKey: string;
+  profile: Profile | null;
 }) {
-  const pool = PLAYLIST_POOLS[dayIndex];
+  const basePool = PLAYLIST_POOLS[dayIndex];
+  // The person's own taste, from setup: a personalised profile only
+  // sees built-in picks in the genres they chose. A legacy profile
+  // (install predates setup) keeps the original pools untouched.
+  // "No music", or a taste with no built-in pick (something else),
+  // shows nothing built-in — their own playlist link still shows.
+  const pool = useMemo(() => {
+    if (!basePool) return null;
+    if (!profile || profile.legacy) return basePool;
+    const genres = profile.musicGenres.filter((g) => g !== "none");
+    if (genres.length === 0) return { apple: [], spotify: [] };
+    return {
+      apple: basePool.apple.filter((pl) =>
+        pl.genres.some((g) => genres.includes(g)),
+      ),
+      spotify: basePool.spotify.filter((pl) =>
+        pl.genres.some((g) => genres.includes(g)),
+      ),
+    };
+  }, [basePool, profile]);
   // How many times the user has skipped today's pick, remembered per
   // day on this device (same pattern as the session version choice).
   const readSkip = (key: string): number => {
@@ -1062,10 +1109,16 @@ function PlaylistButtons({
   const appleOrder = weeklyOrder(pool.apple, absoluteWeek + 11);
   const spotifyOrder = weeklyOrder(pool.spotify, absoluteWeek + 101);
   const apple =
-    appleOrder[(dayIndex + skip) % appleOrder.length] ?? appleOrder[0];
+    appleOrder.length > 0
+      ? (appleOrder[(dayIndex + skip) % appleOrder.length] ?? appleOrder[0])
+      : undefined;
   const spotify =
-    spotifyOrder[(dayIndex + skip) % spotifyOrder.length] ?? spotifyOrder[0];
-  if (!apple || !spotify) return null;
+    spotifyOrder.length > 0
+      ? (spotifyOrder[(dayIndex + skip) % spotifyOrder.length] ?? spotifyOrder[0])
+      : undefined;
+  const ownPlaylist =
+    profile && !profile.legacy && profile.playlistUrl ? profile.playlistUrl : null;
+  if (!apple && !spotify && !ownPlaylist) return null;
   const skipPick = () => {
     const n = skip + 1;
     setSkip(n);
@@ -1084,33 +1137,55 @@ function PlaylistButtons({
   // bare target, just the next-track glyph in the dim colour.
   return (
     <div className="flex shrink-0 items-center gap-0.5 pt-1">
-      <a
-        href={apple.url}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Open the ${apple.name} playlist on Apple Music`}
-        className="flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-90"
-      >
-        <AppleMusicLogo />
-      </a>
-      <a
-        href={spotify.url}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Open the ${spotify.name} playlist on Spotify`}
-        className="flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-90"
-      >
-        <SpotifyLogo />
-      </a>
-      <button
-        type="button"
-        onClick={skipPick}
-        aria-label={`Next playlist — skip ${spotify.name} and ${apple.name} for the next pick this week`}
-        title="Next playlist"
-        className="flex h-10 w-8 items-center justify-center rounded-full text-[var(--dim)] transition-transform active:scale-90"
-      >
-        <NextPickIcon />
-      </button>
+      {ownPlaylist && (
+        <a
+          href={ownPlaylist}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open your own playlist"
+          title="Your playlist"
+          className="flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-90"
+        >
+          {ownPlaylist.includes("music.apple.com") ? (
+            <AppleMusicLogo />
+          ) : (
+            <SpotifyLogo />
+          )}
+        </a>
+      )}
+      {apple && (
+        <a
+          href={apple.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Open the ${apple.name} playlist on Apple Music`}
+          className="flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-90"
+        >
+          <AppleMusicLogo />
+        </a>
+      )}
+      {spotify && (
+        <a
+          href={spotify.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Open the ${spotify.name} playlist on Spotify`}
+          className="flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-90"
+        >
+          <SpotifyLogo />
+        </a>
+      )}
+      {apple && spotify && (pool.apple.length > 1 || pool.spotify.length > 1) && (
+        <button
+          type="button"
+          onClick={skipPick}
+          aria-label={`Next playlist — skip ${spotify.name} and ${apple.name} for the next pick this week`}
+          title="Next playlist"
+          className="flex h-10 w-8 items-center justify-center rounded-full text-[var(--dim)] transition-transform active:scale-90"
+        >
+          <NextPickIcon />
+        </button>
+      )}
     </div>
   );
 }
@@ -1309,9 +1384,13 @@ interface DaySheetProps {
   adhoc: Adhoc[];
   beforeStart: boolean;
   startDate: string;
+  // Personal setup: experience and flagged issues shape the session
+  // default; plannedPerWeek is the person's training-day count.
+  profile?: Profile | null;
+  plannedPerWeek?: number;
 }
 
-function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, startDate }: DaySheetProps) {
+function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, startDate, profile = null, plannedPerWeek = 5 }: DaySheetProps) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
 
@@ -1409,7 +1488,23 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
       // Storage unavailable — fall through to the default below.
     }
     const isTrainingDay = (plan?.blocks ?? []).some((b) => b.kind === "superset");
-    return pos.cycle <= 1 && pos.week <= 3 && isTrainingDay ? "short" : "full";
+    if (!isTrainingDay) return "full";
+    // Personal setup shapes the default (a stored choice always
+    // wins): knee/ankle issues open low-impact; beginners open
+    // short for the first six weeks; experienced lifters open full
+    // even in Rebuild. Legacy profiles keep the original rule.
+    if (profile && !profile.legacy) {
+      if (profile.issues.includes("knee") || profile.issues.includes("ankle"))
+        return "swap";
+      if (profile.experience === "beginner")
+        return pos.cycle <= 1 && pos.week <= 6 ? "short" : "full";
+      if (
+        profile.experience === "intermediate" ||
+        profile.experience === "advanced"
+      )
+        return "full";
+    }
+    return pos.cycle <= 1 && pos.week <= 3 ? "short" : "full";
   };
   const [mode, setMode] = useState<SessionMode>(() => readMode(dateKey));
   useEffect(() => {
@@ -1659,6 +1754,21 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
         </p>
       )}
 
+      {profile &&
+        !profile.legacy &&
+        profile.issues.some((i) => i !== "none") && (
+          <p className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
+            <span className="font-bold">
+              Training around: {issueLabels(profile).join(", ").toLowerCase()}.
+            </span>{" "}
+            {profile.issues
+              .filter((i) => i !== "none")
+              .map((i) => ISSUE_GUIDANCE[i])
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+        )}
+
       {completed && (
         <div className="anim-done-in mb-4 flex items-center gap-3 rounded-2xl border border-[var(--done)] bg-[var(--done-soft)] px-4 py-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--done)] text-white">
@@ -1669,7 +1779,7 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
           </p>
           {weekSessionCount > 0 && (
             <span className="ml-auto shrink-0 rounded-full bg-[var(--surface)] px-2 py-1 text-[11px] font-bold tabular-nums text-[var(--text)]">
-              {weekSessionCount} of 5 this week
+              {weekSessionCount} of {plannedPerWeek} this week
             </span>
           )}
         </div>
@@ -2572,10 +2682,16 @@ function ProgramView({
   startDate,
   blockLength,
   programVersion,
+  profile = null,
+  routine = null,
+  onRedoSetup,
 }: {
   startDate: string;
   blockLength: BlockLength;
   programVersion: ProgramVersion;
+  profile?: Profile | null;
+  routine?: Routine | null;
+  onRedoSetup?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [draftStart, setDraftStart] = useState(startDate);
@@ -2586,7 +2702,10 @@ function ProgramView({
       await api.setStartDate({ startDate: toKey(weekStartOf(parseKey(d))) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
-  const week1 = getWeekPlan(1, 1, blockLength, programVersion);
+  const week1 = applyRoutine(
+    getWeekPlan(1, 1, blockLength, programVersion),
+    routine,
+  );
   const setVersion = useMutation({
     mutationFn: async (v: ProgramVersion) =>
       await api.setProgramVersion({ programVersion: v }),
@@ -2599,9 +2718,181 @@ function ProgramView({
     mutationFn: async (n: BlockLength) => await api.setBlockLength({ blockLength: n }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
+  const [confirmClearRoutine, setConfirmClearRoutine] = useState(false);
+  const clearRoutine = useMutation({
+    mutationFn: async () => await api.clearPersonalRoutine({}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+      setConfirmClearRoutine(false);
+    },
+  });
+  const personalised = !!profile && !profile.legacy;
+  const schedule = profile?.schedule ?? [...LEGACY_SCHEDULE];
+  const milestones =
+    personalised && profile
+      ? personalMilestones(profile, blockLength)
+      : goalMilestones(blockLength);
 
   return (
     <div>
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">
+          Your Setup
+        </h2>
+        {personalised && profile ? (
+          <>
+            <dl className="mt-2 space-y-1.5 text-sm leading-relaxed text-[var(--text)]">
+              {profile.displayName && (
+                <div>
+                  <dt className="inline font-bold">Name: </dt>
+                  <dd className="inline">{profile.displayName}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="inline font-bold">Goals: </dt>
+                <dd className="inline">
+                  {[...goalLabels(profile), profile.goalNote]
+                    .filter(Boolean)
+                    .join(" · ") || "Not set"}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-bold">Training around: </dt>
+                <dd className="inline">
+                  {profile.issues.some((i) => i !== "none")
+                    ? [...issueLabels(profile), profile.issueNote]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Nothing flagged"}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-bold">Training days: </dt>
+                <dd className="inline">
+                  {profile.trainingDays
+                    .map((d) => WEEKDAYS[d]?.slice(0, 3) ?? "")
+                    .join(", ")}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-bold">Experience: </dt>
+                <dd className="inline">
+                  {labelFor(EXPERIENCE_LEVELS, profile.experience)}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-bold">Music: </dt>
+                <dd className="inline">
+                  {[
+                    ...musicLabels(profile),
+                    profile.musicNote,
+                    profile.playlistUrl ? "your own playlist" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No music picks"}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-sm text-[var(--dim)]">
+              Redoing setup changes which session sits on each weekday and your
+              music picks. Logged sessions stay as logged.
+            </p>
+          </>
+        ) : (
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+            This tracker was set up before personal setup existed, so your
+            current program, schedule, and music are unchanged. Answer a few
+            questions — goals, issues, training days, experience, music — and
+            the week tailors itself to you instead.
+          </p>
+        )}
+        {onRedoSetup && (
+          <button
+            type="button"
+            onClick={onRedoSetup}
+            className="mt-3 rounded-full bg-[var(--accent)] px-4 py-2.5 font-display text-sm font-bold text-[var(--accent-ink)]"
+          >
+            {personalised ? "Redo setup" : "Set up my preferences"}
+          </button>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">
+          Your Routine
+        </h2>
+        {routine ? (
+          <>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+              <span className="font-bold">{routine.name}</span>
+              {routine.rationale ? ` — ${routine.rationale}` : ""}
+            </p>
+            <ul className="mt-2 divide-y divide-[var(--border)]">
+              {[0, 1, 2, 3, 4].map((t) => {
+                const daySlots = routine.slots.filter(
+                  (x) => x.templateIndex === t,
+                );
+                if (daySlots.length === 0) return null;
+                return (
+                  <li key={t} className="py-2 text-sm text-[var(--text)]">
+                    <span className="font-semibold">
+                      {daySlots[0]?.dayTitle || TEMPLATE_TITLES[t]}
+                    </span>{" "}
+                    <span className="text-[var(--dim)]">
+                      · {daySlots.length} exercises
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-sm text-[var(--dim)]">
+              Built for you from the exercise database and the research in
+              docs/research/ in the repo. Ask Muse to adjust it any time —
+              a goal changes, an issue flares, a lift stalls.
+            </p>
+            {confirmClearRoutine ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={clearRoutine.isPending}
+                  onClick={() => clearRoutine.mutate()}
+                  className="rounded-full bg-[var(--danger)] px-4 py-2.5 font-display text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {clearRoutine.isPending ? "Removing…" : "Yes, back to defaults"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearRoutine(false)}
+                  className="rounded-full border border-[var(--border)] px-4 py-2.5 font-display text-sm font-bold text-[var(--text)]"
+                >
+                  Keep my routine
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearRoutine(true)}
+                className="mt-3 rounded-full border border-[var(--border)] px-4 py-2.5 font-display text-sm font-bold text-[var(--text)]"
+              >
+                Back to base defaults
+              </button>
+            )}
+            {clearRoutine.isError && (
+              <p className="mt-2 text-sm text-[var(--danger)]" role="alert">
+                Could not remove the routine. Try again in a moment.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+            You are on the base default sessions. The repo ships the exercise
+            database, the full research (docs/research/), and this base UI —
+            your routine is built for you, not shipped hard-coded. Ask Muse
+            to build it from the database for your goals and issues, and it
+            replaces the defaults day by day.
+          </p>
+        )}
+      </section>
       <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
         <h2 className="font-display text-base font-bold text-[var(--text)]">
           Program Version
@@ -2679,7 +2970,10 @@ function ProgramView({
         </div>
         <p className="mt-2 text-xs text-[var(--dim)]">
           Changing the length moves the peak, test, and taper weeks inside
-          every block. Ski readiness stays first in this block either way.
+          every block.
+          {personalised
+            ? " Your milestones below follow your own goals."
+            : " Ski readiness stays first in this block either way."}
         </p>
         {[1, 5, blockLength - 2].map((w) => {
           const phase = phaseForWeek(w, 1, blockLength);
@@ -2688,7 +2982,11 @@ function ProgramView({
               <p className="font-semibold text-[var(--text)]">
                 {phase.name} <span className="font-normal text-[var(--dim)]">· {phase.weeks}</span>
               </p>
-              <p className="text-sm text-[var(--dim)]">{phase.guidance}</p>
+              <p className="text-sm text-[var(--dim)]">
+                {personalised && profile
+                  ? personalPhaseGuidance(phase.name, profile)
+                  : phase.guidance}
+              </p>
             </div>
           );
         })}
@@ -2696,7 +2994,7 @@ function ProgramView({
           Milestones, in order
         </h3>
         <ul className="mt-2 divide-y divide-[var(--border)]">
-          {goalMilestones(blockLength).map((m) => (
+          {milestones.map((m) => (
             <li key={m.title} className="py-2">
               <p className="text-sm text-[var(--text)]">
                 <span className="font-semibold">{m.title}</span>{" "}
@@ -2715,30 +3013,28 @@ function ProgramView({
           Weekly Template
         </h2>
         <ul className="mt-2 divide-y divide-[var(--border)]">
-          <li className="py-2">
-            <p className="font-semibold text-[var(--text)]">Sun: Rest — Mobility & Recovery</p>
-            <p className="text-sm text-[var(--dim)]">
-              Optional. {REST_DAY_NOTE} There's a short sheet for rest days:
-              a mobility flow with hamstring, back, and knee work folded in.
-            </p>
-          </li>
-          {week1.map((d) => (
-            <li key={d.dayIndex} className="py-2">
-              <p className="font-semibold text-[var(--text)]">
-                {d.short}: {d.title}
-              </p>
-              <p className="text-sm text-[var(--dim)]">{d.focus}</p>
-            </li>
-          ))}
-          <li className="py-2">
-            <p className="font-semibold text-[var(--text)]">Sat: Rest — Mobility & Recovery</p>
-            <p className="text-sm text-[var(--dim)]">
-              Optional. {REST_DAY_NOTE}
-            </p>
-          </li>
+          {WEEKDAYS.map((day, weekday) => {
+            const template = schedule[weekday] ?? 5;
+            const plan = template <= 4 ? week1[template] : undefined;
+            return (
+              <li key={day} className="py-2">
+                <p className="font-semibold text-[var(--text)]">
+                  {day.slice(0, 3)}: {plan ? plan.title : "Rest — Mobility & Recovery"}
+                </p>
+                <p className="text-sm text-[var(--dim)]">
+                  {plan
+                    ? plan.focus
+                    : `Optional. ${REST_DAY_NOTE} There's a short sheet for rest days: a mobility flow with hamstring, back, and knee work folded in.`}
+                </p>
+              </li>
+            );
+          })}
         </ul>
         <p className="mt-2 text-sm text-[var(--dim)]">
-          Weeks run Sunday to Saturday: five training days, two rest days.
+          Weeks run Sunday to Saturday
+          {personalised && profile
+            ? `: ${profile.trainingDays.length} training days on the days you chose, rest on the others.`
+            : ": five training days, two rest days."}{" "}
           Drag a day in the This week card or the Week view to move it —
           the day it trades with takes its place, rest days included.
         </p>
@@ -2761,7 +3057,10 @@ function ProgramView({
         <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
           Built on NSCA and ACSM guidance, checked against research in
           November and December 2026. Each point names its source and keeps
-          its caveats.
+          its caveats. The full research reports — full-body plan
+          comparisons, volume science, ski strength and dryland, workout
+          psychology, HCI/UX, exercise videos, and more — live in
+          docs/research/ in the repo, for you and your Muse to build from.
         </p>
         {SCIENCE_BASIS.map((p) => (
           <div key={p.title} className="mt-4">
@@ -3142,6 +3441,8 @@ function WeekProgressCard({
   startDate,
   blockLength,
   onPick,
+  schedule = LEGACY_SCHEDULE,
+  routine = null,
 }: {
   weekStart: Date;
   // All seven days of the Sun–Sat week, Sunday first and Saturday last:
@@ -3163,6 +3464,8 @@ function WeekProgressCard({
   startDate: string;
   blockLength: BlockLength;
   onPick: (key: string) => void;
+  schedule?: readonly number[];
+  routine?: Routine | null;
 }) {
   const today = todayKey();
   const slots = weekDays.map((s) => ({
@@ -3191,7 +3494,7 @@ function WeekProgressCard({
   const [moveMode, setMoveMode] = useState(false);
   const [sourceKey, setSourceKey] = useState<string | null>(null);
   const { attemptSwap, pending, swapError, isSwapping, confirmPending, cancelPending } =
-    useDaySwap(assignments, startDate, blockLength, () => setSourceKey(null));
+    useDaySwap(assignments, startDate, blockLength, () => setSourceKey(null), schedule, routine);
   const sourceSlot = slots.find((s) => s.key === sourceKey);
 
   const slotRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -3597,8 +3900,85 @@ function WeekProgressCard({
 
 type AssignmentMap = Map<string, number>;
 
-function assignedIndexFor(map: AssignmentMap, dateKey: string): number {
-  return map.get(dateKey) ?? dayIndexOf(parseKey(dateKey));
+// The template a date runs: its swap row if one exists, otherwise
+// the person's own schedule for that weekday (their chosen training
+// days from setup; the standard Mon–Fri week for a legacy profile).
+function assignedIndexFor(
+  map: AssignmentMap,
+  dateKey: string,
+  schedule: readonly number[] = LEGACY_SCHEDULE,
+): number {
+  return map.get(dateKey) ?? schedule[parseKey(dateKey).getDay()] ?? dayIndexOf(parseKey(dateKey));
+}
+
+function defaultIndexFor(dateKey: string, schedule: readonly number[]): number {
+  return schedule[parseKey(dateKey).getDay()] ?? dayIndexOf(parseKey(dateKey));
+}
+
+// A personalised routine day, built by the person's agent from the
+// exercise database, replaces the base default template for that
+// template index. Days the routine does not cover keep defaults.
+function routineDayPlan(
+  routine: Routine | null,
+  templateIndex: number,
+  base: DayPlan,
+): DayPlan {
+  if (!routine) return base;
+  const slots = routine.slots
+    .filter((x) => x.templateIndex === templateIndex)
+    .sort((a, b) => a.position - b.position);
+  if (slots.length === 0) return base;
+  const blocks: Block[] = [];
+  for (const slot of slots) {
+    const item: Slot = {
+      id: slot.slotId,
+      name: slot.exerciseName,
+      prescription: slot.prescription,
+      ...(slot.note ? { note: slot.note } : {}),
+      ...(slot.kind === "run" ? { kind: "run" as const } : {}),
+      ...(slot.alternatives.length > 0
+        ? { alternatives: slot.alternatives }
+        : {}),
+    };
+    const existing = blocks.find((b) => b.id === slot.blockId);
+    if (existing) {
+      if (existing.kind === "superset") existing.slots.push(item);
+      else existing.items.push(item);
+    } else if (slot.blockKind === "checklist") {
+      blocks.push({
+        id: slot.blockId,
+        title: slot.blockTitle,
+        kind: "checklist",
+        ...(slot.blockNote ? { note: slot.blockNote } : {}),
+        items: [item],
+      });
+    } else {
+      blocks.push({
+        id: slot.blockId,
+        title: slot.blockTitle,
+        kind: "superset",
+        rounds: slot.blockRounds,
+        restNote: slot.blockNote,
+        slots: [item],
+      });
+    }
+  }
+  const first = slots[0];
+  return {
+    dayIndex: templateIndex,
+    short: base.short,
+    title: first?.dayTitle || base.title,
+    focus: first?.dayFocus || base.focus,
+    blocks,
+  };
+}
+
+function applyRoutine(
+  weekPlan: DayPlan[],
+  routine: Routine | null,
+): DayPlan[] {
+  if (!routine) return weekPlan;
+  return weekPlan.map((plan) => routineDayPlan(routine, plan.dayIndex, plan));
 }
 
 function isStrengthTemplate(dayIndex: number): boolean {
@@ -3617,8 +3997,13 @@ function planTitleFor(
   templateIdx: number,
   startDate: string,
   blockLength: BlockLength = 12,
+  routine: Routine | null = null,
 ): string {
   if (templateIdx > 4) return "Mobility & Recovery";
+  const routineTitle = routine?.slots.find(
+    (x) => x.templateIndex === templateIdx,
+  )?.dayTitle;
+  if (routineTitle) return routineTitle;
   const pos = positionFor(dateKey, startDate, blockLength);
   const wp = getWeekPlan(pos.week, pos.cycle, blockLength);
   return wp[templateIdx]?.title ?? "Workout";
@@ -3633,19 +4018,21 @@ function heavyPairs(
   map: AssignmentMap,
   startDate: string,
   blockLength: BlockLength = 12,
+  schedule: readonly number[] = LEGACY_SCHEDULE,
+  routine: Routine | null = null,
 ): { aKey: string; bKey: string; aTitle: string; bTitle: string }[] {
   const pairs: { aKey: string; bKey: string; aTitle: string; bTitle: string }[] = [];
   for (let i = 0; i < 7; i++) {
     const aKey = toKey(addDays(weekStart, i));
     const bKey = toKey(addDays(weekStart, i + 1));
-    const aIdx = assignedIndexFor(map, aKey);
-    const bIdx = assignedIndexFor(map, bKey);
+    const aIdx = assignedIndexFor(map, aKey, schedule);
+    const bIdx = assignedIndexFor(map, bKey, schedule);
     if (isHeavyLowerTemplate(aIdx) && isHeavyLowerTemplate(bIdx)) {
       pairs.push({
         aKey,
         bKey,
-        aTitle: planTitleFor(aKey, aIdx, startDate, blockLength),
-        bTitle: planTitleFor(bKey, bIdx, startDate, blockLength),
+        aTitle: planTitleFor(aKey, aIdx, startDate, blockLength, routine),
+        bTitle: planTitleFor(bKey, bIdx, startDate, blockLength, routine),
       });
     }
   }
@@ -3665,6 +4052,8 @@ function useDaySwap(
   startDate: string,
   blockLength: BlockLength,
   onSwapped?: () => void,
+  schedule: readonly number[] = LEGACY_SCHEDULE,
+  routine: Routine | null = null,
 ) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<{
@@ -3690,13 +4079,13 @@ function useDaySwap(
     // Titles are what each date will run after the exchange, taken
     // from each date's own week plan (a rolled session takes the
     // receiving week's version of the day).
-    const aIdx = assignedIndexFor(assignments, aKey);
-    const bIdx = assignedIndexFor(assignments, bKey);
+    const aIdx = assignedIndexFor(assignments, aKey, schedule);
+    const bIdx = assignedIndexFor(assignments, bKey, schedule);
     swap.mutate({
       dateA: aKey,
       dateB: bKey,
-      titleA: planTitleFor(aKey, bIdx, startDate, blockLength),
-      titleB: planTitleFor(bKey, aIdx, startDate, blockLength),
+      titleA: planTitleFor(aKey, bIdx, startDate, blockLength, routine),
+      titleB: planTitleFor(bKey, aIdx, startDate, blockLength, routine),
     });
   }
 
@@ -3706,14 +4095,14 @@ function useDaySwap(
   function attemptSwap(srcKey: string, targetKey: string) {
     if (srcKey === targetKey) return;
     const next = new Map(assignments);
-    const srcIdx = assignedIndexFor(next, srcKey);
-    const tgtIdx = assignedIndexFor(next, targetKey);
+    const srcIdx = assignedIndexFor(next, srcKey, schedule);
+    const tgtIdx = assignedIndexFor(next, targetKey, schedule);
     next.set(srcKey, tgtIdx);
     next.set(targetKey, srcIdx);
     const seenPairs = new Set<string>();
     const pairs = [
-      ...heavyPairs(weekStartOf(parseKey(srcKey)), next, startDate, blockLength),
-      ...heavyPairs(weekStartOf(parseKey(targetKey)), next, startDate, blockLength),
+      ...heavyPairs(weekStartOf(parseKey(srcKey)), next, startDate, blockLength, schedule, routine),
+      ...heavyPairs(weekStartOf(parseKey(targetKey)), next, startDate, blockLength, schedule, routine),
     ].filter((p) => {
       const id = `${p.aKey}|${p.bKey}`;
       if (seenPairs.has(id)) return false;
@@ -3824,6 +4213,7 @@ function computeWeekStats(
   sessions: Session[],
   weekStart: Date,
   assignments: AssignmentMap,
+  schedule: readonly number[] = LEGACY_SCHEDULE,
 ): WeekStats {
   const startKey = toKey(weekStart);
   const endKey = toKey(addDays(weekStart, 7));
@@ -3834,7 +4224,7 @@ function computeWeekStats(
   let strengthPlanned = 0;
   let runPlanned = 0;
   for (let i = 0; i < 7; i++) {
-    const idx = assignedIndexFor(assignments, toKey(addDays(weekStart, i)));
+    const idx = assignedIndexFor(assignments, toKey(addDays(weekStart, i)), schedule);
     if (isStrengthTemplate(idx)) strengthPlanned += 1;
     else if (idx <= 4) runPlanned += 1;
   }
@@ -3856,7 +4246,7 @@ function computeWeekStats(
         60000;
       if (spanMin >= 1 && spanMin <= 480) trainingMinutes += spanMin;
     }
-    const idx = assignedIndexFor(assignments, s.date);
+    const idx = assignedIndexFor(assignments, s.date, schedule);
     if (idx > 4) continue;
     sessionsDone += 1;
     if (isStrengthTemplate(idx)) strengthDone += 1;
@@ -3904,7 +4294,7 @@ function computeWeekStats(
   let prevDistance = 0;
   const prevAnchorBest = new Map<string, number>();
   for (const s of prevSessions) {
-    if (s.status === "completed" && assignedIndexFor(assignments, s.date) <= 4)
+    if (s.status === "completed" && assignedIndexFor(assignments, s.date, schedule) <= 4)
       prevDone += 1;
     for (const l of s.logs) {
       for (const x of l.setsData) {
@@ -4023,7 +4413,7 @@ function WeekStatsView({
   if (!stats.hasData && !isCurrentWeek) {
     return (
       <div className="mb-4 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-5" aria-label="No data this week">
-        <div className="flex gap-1.5" aria-hidden="true">{Array.from({ length: 5 }).map((_, i) => <span key={i} className="h-2.5 flex-1 rounded-full bg-[var(--surface-alt)]" />)}</div>
+        <div className="flex gap-1.5" aria-hidden="true">{Array.from({ length: planned }).map((_, i) => <span key={i} className="h-2.5 flex-1 rounded-full bg-[var(--surface-alt)]" />)}</div>
         <p className="mt-3 text-center text-xs font-semibold tracking-wide text-[var(--dim)] uppercase">No sessions logged</p>
       </div>
     );
@@ -4166,6 +4556,8 @@ function WeekView({
   blockLength,
   onOpenDay,
   onShiftWeek,
+  schedule = LEGACY_SCHEDULE,
+  routine = null,
 }: {
   weekStart: Date;
   pos: Pos;
@@ -4177,20 +4569,22 @@ function WeekView({
   blockLength: BlockLength;
   onOpenDay: (key: string) => void;
   onShiftWeek: (dir: 1 | -1) => void;
+  schedule?: readonly number[];
+  routine?: Routine | null;
 }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
   const today = todayKey();
   const phase = phaseForWeek(pos.week, pos.cycle, blockLength);
 
-  // Sunday first, Saturday last. calendarIndex is the date's own
-  // weekday template (Mon = 0 … Sun = 6); assigned is what actually
-  // runs there after swaps.
+  // Sunday first, Saturday last. calendarIndex is the person's own
+  // schedule for that weekday (their training days from setup);
+  // assigned is what actually runs there after swaps.
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
     const key = toKey(date);
-    const calendarIndex = dayIndexOf(date);
-    const assigned = assignedIndexFor(assignments, key);
+    const calendarIndex = defaultIndexFor(key, schedule);
+    const assigned = assignedIndexFor(assignments, key, schedule);
     const isRest = assigned > 4;
     const plan = isRest ? getRestDayPlan(assigned) : (weekPlan[assigned] ?? weekPlan[calendarIndex]);
     return {
@@ -4208,14 +4602,15 @@ function WeekView({
     };
   });
   const strengthCount = days.filter((d) => d.plan && isStrengthTemplate(d.assigned)).length;
+  const expectedStrength = schedule.filter((t) => isStrengthTemplate(t)).length;
   const anySwapped = days.some((d) => d.swapped);
-  const pairsNow = heavyPairs(weekStart, assignments, startDate, blockLength);
+  const pairsNow = heavyPairs(weekStart, assignments, startDate, blockLength, schedule, routine);
 
   // The week's numbers: what was logged, the top lifts, new bests, how
   // it compares to last week, and (for the current week) what is left.
   const stats = useMemo(
-    () => computeWeekStats(sessions, weekStart, assignments),
-    [sessions, weekStart, assignments],
+    () => computeWeekStats(sessions, weekStart, assignments, schedule),
+    [sessions, weekStart, assignments, schedule],
   );
   const isCurrentWeek = toKey(weekStart) === toKey(weekStartOf(new Date()));
   const remaining = isCurrentWeek
@@ -4242,14 +4637,14 @@ function WeekView({
     assigned: number;
   } | null>(null);
   const { attemptSwap, pending, swapError, isSwapping, confirmPending, cancelPending, setSwapError } =
-    useDaySwap(assignments, startDate, blockLength, () => setSource(null));
+    useDaySwap(assignments, startDate, blockLength, () => setSource(null), schedule, routine);
 
   const clearSwaps = useMutation({
     mutationFn: async () => {
       const entries = days.map((d) => ({
         date: d.key,
         dayIndex: d.calendarIndex,
-        title: planTitleFor(d.key, d.calendarIndex, startDate, blockLength),
+        title: planTitleFor(d.key, d.calendarIndex, startDate, blockLength, routine),
       }));
       // Cross-week exchanges have a counterpart date in another week;
       // reset it too, or the exchange would be half-undone and a
@@ -4261,13 +4656,13 @@ function WeekView({
         if (!d.swapped) continue;
         for (const [otherKey, otherIdx] of assignments) {
           if (inWeek.has(otherKey) || seen.has(otherKey)) continue;
-          const otherCal = dayIndexOf(parseKey(otherKey));
+          const otherCal = defaultIndexFor(otherKey, schedule);
           if (otherIdx === d.calendarIndex && d.assigned === otherCal) {
             seen.add(otherKey);
             entries.push({
               date: otherKey,
               dayIndex: otherCal,
-              title: planTitleFor(otherKey, otherCal, startDate, blockLength),
+              title: planTitleFor(otherKey, otherCal, startDate, blockLength, routine),
             });
           }
         }
@@ -4400,9 +4795,9 @@ function WeekView({
         <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)]"><span className="text-[var(--accent)]"><GripIcon /></span> Drag a day to swap</span>
         <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)]"><span className="font-display text-sm leading-none font-extrabold">‹ ›</span> Other week</span>
         <span className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-2 py-1.5 text-[11px] font-semibold text-[var(--dim)]"><MoonSmallIcon size={12} /> Sun–Sat week</span>
-        {strengthCount !== 3 && (
+        {strengthCount !== expectedStrength && (
           <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 dark:bg-amber-900/30 dark:text-amber-200" role="status">
-            <DumbbellIcon size={12} /> {strengthCount} {strengthCount < 3 ? `· ${3 - strengthCount} rolled out →` : `· ${strengthCount - 3} rolled in ←`}
+            <DumbbellIcon size={12} /> {strengthCount} {strengthCount < expectedStrength ? `· ${expectedStrength - strengthCount} rolled out →` : `· ${strengthCount - expectedStrength} rolled in ←`}
           </span>
         )}
       </div>
@@ -4539,12 +4934,14 @@ function ProgramZoomView({
   sessions,
   blockLength,
   onOpenWeek,
+  plannedPerWeek = 5,
 }: {
   startDate: string;
   currentPos: Pos;
   sessions: Session[];
   blockLength: BlockLength;
   onOpenWeek: (weekStartKey: string) => void;
+  plannedPerWeek?: number;
 }) {
   // The weeks of the goal block the user is currently in, Sundays
   // counted from the program start. Blocks repeat and progress,
@@ -4602,11 +4999,11 @@ function ProgramZoomView({
           <h2 className="flex items-baseline gap-2 font-display text-sm font-extrabold tracking-wide uppercase"><span>{ph.name}</span><span className="text-[11px] font-bold text-[var(--dim)]">{ph.range[0]}–{ph.range[1]}</span><span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" /></h2>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {weeks.filter((w) => w.week >= ph.range[0] && w.week <= ph.range[1]).map((w) => (
-              <button key={w.week} type="button" onClick={() => onOpenWeek(w.weekStartKey)} aria-label={`Open week ${w.week}${w.isCurrent ? ", this week" : ""}${w.deload ? ", deload week" : ""}, ${w.doneCount} of 5 sessions done`} className={`rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-sm ${w.isCurrent ? "border-2 border-[var(--accent)]" : "border-[var(--border)]"}`}>
+              <button key={w.week} type="button" onClick={() => onOpenWeek(w.weekStartKey)} aria-label={`Open week ${w.week}${w.isCurrent ? ", this week" : ""}${w.deload ? ", deload week" : ""}, ${w.doneCount} of ${plannedPerWeek} sessions done`} className={`rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-sm ${w.isCurrent ? "border-2 border-[var(--accent)]" : "border-[var(--border)]"}`}>
                 <span className="flex items-start justify-between"><span className="font-display text-[28px] leading-none font-extrabold tabular-nums text-[var(--text)]">{w.week}</span>{w.isCurrent ? <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-4 ring-[var(--accent)]/20" aria-hidden="true" /> : w.deload ? <span className="rounded-full bg-[var(--done-soft)] px-1.5 py-0.5 text-[9px] font-extrabold text-[var(--done-dim)] uppercase">Deload</span> : null}</span>
                 <span className="mt-2 block text-[11px] font-semibold text-[var(--dim)]">{fmtShort(w.weekStartKey)} – {fmtShort(toKey(w.saturday))}</span>
-                <span className="mt-2 flex gap-1" aria-hidden="true">{Array.from({ length: 5 }).map((_, i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < w.doneCount ? "bg-[var(--done)]" : "bg-[var(--surface-alt)]"}`} />)}</span>
-                <span className="mt-1 block text-[11px] font-bold tabular-nums text-[var(--text)]">{w.doneCount}/5</span>
+                <span className="mt-2 flex gap-1" aria-hidden="true">{Array.from({ length: plannedPerWeek }).map((_, i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < w.doneCount ? "bg-[var(--done)]" : "bg-[var(--surface-alt)]"}`} />)}</span>
+                <span className="mt-1 block text-[11px] font-bold tabular-nums text-[var(--text)]">{w.doneCount}/{plannedPerWeek}</span>
               </button>
             ))}
           </div>
@@ -4625,6 +5022,7 @@ export function App() {
   const state = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("train");
+  const [setupOpen, setSetupOpen] = useState(false);
   // Zoom level inside the Train tab: day is the default view, week is
   // one step back, program (12 weeks) is one more step back.
   const [zoom, setZoom] = useState<Zoom>("day");
@@ -4648,7 +5046,15 @@ export function App() {
     }
   }, [theme]);
 
-  const startDate = state.data?.startDate ?? "2026-12-06";
+  const startDate = state.data?.startDate ?? todayKey();
+  const profile: Profile | null = state.data?.profile ?? null;
+  const routine: Routine | null = state.data?.routine ?? null;
+  const schedule: readonly number[] = profile?.schedule ?? LEGACY_SCHEDULE;
+  const plannedPerWeek = profile?.trainingDays.length ?? 5;
+  // A new person (no profile yet) gets the conversational setup
+  // first. An existing install carries a legacy profile and goes
+  // straight to its program, untouched.
+  const needsSetup = !!state.data && (!profile || !profile.onboarded);
   const blockLength: BlockLength =
     state.data?.blockLength === 16 || state.data?.blockLength === 20
       ? state.data.blockLength
@@ -4885,13 +5291,16 @@ export function App() {
     );
   }, [sel, tab, zoom]);
   const calPos = positionFor(sel, startDate, blockLength);
-  const weekPlan = getWeekPlan(calPos.week, calPos.cycle, blockLength, programVersion);
+  const weekPlan = applyRoutine(
+    getWeekPlan(calPos.week, calPos.cycle, blockLength, programVersion),
+    routine,
+  );
   const weekStart = weekStartOf(parseKey(sel));
   // Day swaps: the template day that actually runs on the selected date
   // (its own weekday unless a swap moved another day onto it). Sessions
   // are saved against that template day, so a swap moves the workout,
   // logs included, not just the label.
-  const assigned = assignedIndexFor(assignments, sel);
+  const assigned = assignedIndexFor(assignments, sel, schedule);
   const pos: Pos = { ...calPos, dayIndex: assigned };
   const plan =
     assigned <= 4 ? (weekPlan[assigned] ?? null) : getRestDayPlan(assigned);
@@ -4902,7 +5311,7 @@ export function App() {
   // the two rest days labelled Rest.
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const key = toKey(addDays(weekStart, i));
-    const a = assignedIndexFor(assignments, key);
+    const a = assignedIndexFor(assignments, key, schedule);
     return {
       key,
       d: addDays(weekStart, i),
@@ -4915,7 +5324,7 @@ export function App() {
     };
   });
   const swappedFromShort =
-    assigned !== calPos.dayIndex
+    assigned !== defaultIndexFor(sel, schedule)
       ? assigned <= 4
         ? (weekPlan[assigned]?.short ?? null)
         : "a rest day"
@@ -4930,7 +5339,7 @@ export function App() {
         ? toKey(addDays(parseKey(sel), -1))
         : null;
   const dragTitle = dragKey
-    ? planTitleFor(dragKey, assignedIndexFor(assignments, dragKey), startDate, blockLength)
+    ? planTitleFor(dragKey, assignedIndexFor(assignments, dragKey, schedule), startDate, blockLength, routine)
     : "";
 
   const headerTitle =
@@ -4958,6 +5367,18 @@ export function App() {
           <p className="py-16 text-center text-sm text-[var(--danger)]">
             Couldn't load your workouts. Pull to retry in a moment.
           </p>
+        ) : needsSetup || setupOpen ? (
+          <OnboardingChat
+            profile={profile}
+            firstRun={needsSetup}
+            onDone={() => {
+              setSetupOpen(false);
+              setTab("train");
+              setZoom("day");
+              setSelected(todayKey());
+            }}
+            onCancel={needsSetup ? undefined : () => setSetupOpen(false)}
+          />
         ) : (
           <>
             <header className="pb-3 pt-4">
@@ -4987,6 +5408,7 @@ export function App() {
                     week={pos.week}
                     cycle={pos.cycle}
                     dateKey={sel}
+                    profile={profile}
                   />
                 )}
               </div>
@@ -5127,6 +5549,8 @@ export function App() {
                     startDate={startDate}
                     blockLength={blockLength}
                     onPick={goToDay}
+                    schedule={schedule}
+                    routine={routine}
                   />
 
                   <DaySheet
@@ -5138,6 +5562,8 @@ export function App() {
                     adhoc={adhoc.filter((a) => a.date === sel)}
                     beforeStart={sel < startDate}
                     startDate={startDate}
+                    profile={profile}
+                    plannedPerWeek={plannedPerWeek}
                   />
                 </div>
                 <p
@@ -5185,6 +5611,8 @@ export function App() {
                   onShiftWeek={(dir) =>
                     setSelected(toKey(addDays(parseKey(sel), dir * 7)))
                   }
+                  schedule={schedule}
+                  routine={routine}
                 />
               </>
             )}
@@ -5206,6 +5634,7 @@ export function App() {
                   currentPos={calPos}
                   sessions={sessions}
                   blockLength={blockLength}
+                  plannedPerWeek={plannedPerWeek}
                   onOpenWeek={(weekStartKey) => {
                     setSelected(weekStartKey);
                     setZoom("week");
@@ -5220,6 +5649,9 @@ export function App() {
                 startDate={startDate}
                 blockLength={blockLength}
                 programVersion={programVersion}
+                profile={profile}
+                routine={routine}
+                onRedoSetup={() => setSetupOpen(true)}
               />
             )}
           </>

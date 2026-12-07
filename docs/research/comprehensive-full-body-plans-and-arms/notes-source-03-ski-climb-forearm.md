@@ -1,0 +1,17 @@
+# Ski / climbing / forearm — notes (read 2026-12-07, index)
+
+## Ski / mountain-athlete programs
+- Mountain Tactical Monster Factory Strength (FreeSki dryland, 4 wks): "Mountain Chassis — legs, hips and core"; Front Squat (quads/core), Box Squat (butt/hips/low back), Hang Power Clean (explosive hips/legs); plus Bench, Push Press, pull-ups/push-ups for upper body. No direct curl/triceps/forearm isolation in sample. https://mtntactical.com/shop/monster-factory-strength/
+- Mountain Tactical Dryland Ski Training Plan v6 (7 wks, Sep 2025): goals = eccentric leg strength/endurance, lactate tolerance, core, hamstring strength / knee protection. Mon/Thu leg lactate + total-body + hamstring; Tue/Fri eccentric legs + total-body + core. Sample: sandbag clean & press, pull-ups, Poor Man's Leg Curl. No direct arm isolation. https://mtntactical.com/shop/dryland-ski-training-program/?highlight=dryland
+- Ski dryland generally: adductors, glute medius, ankle/knee stability, lateral (frontal-plane) strength are the ski-specific gaps vs sagittal gym work. Sources: deltawebdesign dryland guide; Helix lateral trainer page — secondary, use only for adductor/glute-med point.
+
+## Climbing
+- Healthline, Workouts for Climbers: "climbing uses your pulling muscles. These include your biceps, wrist flexors, and muscles of the back... equally important to train your antagonist muscles... chest, triceps, shoulders, and wrist extensors." "Many climbers have strong biceps but weaker triceps." Exercises include lying triceps extension / skullcrushers, push-ups, pull-ups. https://www.healthline.com/health/fitness/workouts-for-climbers
+- Gym Climber's Guide (Workout Mag): finger flexor MVC single strongest predictor of climbing level (Laffaye et al. 2014, Eur J Sport Sci); max hangs 7-10s at 80-90% MVC; weighted pull-ups 3-5x3-5; antagonist pushing (OHP, push-ups, dips) for shoulder/elbow health. https://theworkoutmag.com/training/gym-climber-strength-training-guide
+- Hangboard standard: warm up, 3-4 hold types, hang 7-10s, rest 2-3 min, 5-6 reps/hold, stop when grip quality drops. Source: https://herbsfitness.com/exercise-almanac/workout-guides/how-do-rock-climbers-workout/
+- Note: for this athlete (getting into climbing, not yet a dedicated climber), hangboard max hangs are NOT recommended as a finisher in Rebuild — dead hangs / farmer carries are the safer grip entry; hangboard is a separate skill/strength block later, only if climbing becomes primary.
+
+## Forearms / wrist
+- Nordic Lifting (updated 1 Dec 2026): wrist curls, reverse curls, hammer curls for muscle; farmer's carries, dead hangs, plate pinches for grip. Table: wrist curl + reverse wrist curl 2-3x15-20 each; reverse curl 3x10-12; hammer curl 3x8-12; farmer's 3x30-45s; dead hang 2-3 holds. Train 2-3x/week. https://nordiclifting.com/blogs/fitness/forearm-workouts
+- Workout Mag forearm guides: 8-14 total weekly sets across forearm exercises; hypertrophy 3-4x12-20 wrist curls, 1-2 RIR, 2-3x/week; grip strength farmer's 3-5x15-30s / 20-40m; match flexor with extensor work ~1:1 to avoid lateral/medial epicondylitis; reverse wrist curl 3x15-25. https://theworkoutmag.com/training/forearm-exercises-form-guide-grip-strength ; https://theworkoutmag.com/training/forearm-workout-exercises-form-guide
+- Brachioradialis best via reverse curls / hammer curls, not wrist curls. Forearm flexors already heavily loaded by rows/pull-ups/deadlift grip (isometric) — extensors are the usual gap.

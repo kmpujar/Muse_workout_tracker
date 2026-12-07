@@ -1,0 +1,11 @@
+# Batch 05 — searched 2026-11-25 (index, site:youtube.com)
+- Hip Thrust: "Dumbbell Hip Thrust (FULL TUTORIAL) - Glute Exercises for Beginners" — https://www.youtube.com/watch?v=29OfN4ztW_g
+- Single-Leg Hip Thrust: "Single Leg Barbell Hip Thrust – Glute Strength & Unilateral Power" — https://www.youtube.com/watch?v=s52pE4DvdAc
+- Slider Leg Curl: "Single Leg Floor Slider Leg Curl (Exercise Library)" — https://www.youtube.com/watch?v=jSBhCqWRCe0
+- Nordic Curl (assisted / eccentric): "Nordic Curl Tutorial" (covers regressions/progressions, eccentric control) — https://www.youtube.com/watch?v=bbABdNcyRXA
+- Single-Leg Romanian Deadlift: "How to do a Barbell Single-Leg Romanian Deadlift (RDL)" — https://www.youtube.com/watch?v=9mrk4K_wflY
+- B-Stance Romanian Deadlift: "Dumbbell B Stance Romanian Deadlift" — https://www.youtube.com/watch?v=au0IqiMQ5ak
+- Cable Single-Leg RDL: NO direct watch found yet (only a Short). NEED re-search.
+- Lateral Lunge: "How To Do Lateral Lunges - Strength Exercise - Wellen" — https://www.youtube.com/watch?v=b4g3_2p9ygc
+- Cossack Squat: "How To Do A Cossack Squat" — https://www.youtube.com/watch?v=51slmzoEVt8
+- Curtsy Lunge: "CURTSY LUNGE FORM | Curtsy lunge demo | exercise demonstration | Home fitness | Dumbbells" — https://www.youtube.com/watch?v=DFP9D8wF5Xw

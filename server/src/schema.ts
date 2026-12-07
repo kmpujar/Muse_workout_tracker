@@ -91,6 +91,82 @@ export const adhocExercises = sqliteTable("adhoc_exercises", {
     .$defaultFn(() => new Date()),
 });
 
+// Personal setup, answered conversationally on first run (one
+// question at a time: name, goals, issues, training days, experience,
+// music taste). A fresh install has no row until setup is completed,
+// which is how the client knows to run onboarding. An install that
+// already had settings when migration 0008 landed gets a legacy row
+// (onboarded, legacy = 1, standard Mon–Fri schedule, no answers
+// invented for them), so an existing user's program, schedule, and
+// music are untouched; they can redo setup from the Program tab.
+// training_days holds weekday numbers (Sunday = 0 … Saturday = 6);
+// schedule holds the template that runs on each weekday, Sunday
+// first (0–4 training templates, 5–6 rest), derived server-side
+// from the chosen days and goals.
+export const userProfile = sqliteTable("user_profile", {
+  id: integer("id").primaryKey(),
+  displayName: text("display_name").notNull().default(""),
+  goals: text("goals").notNull().default("[]"),
+  goalNote: text("goal_note").notNull().default(""),
+  issues: text("issues").notNull().default("[]"),
+  issueNote: text("issue_note").notNull().default(""),
+  trainingDays: text("training_days").notNull().default("[1,2,3,4,5]"),
+  schedule: text("schedule").notNull().default("[6,0,1,2,3,4,5]"),
+  experience: text("experience").notNull().default("unspecified"),
+  musicGenres: text("music_genres").notNull().default("[]"),
+  musicNote: text("music_note").notNull().default(""),
+  playlistUrl: text("playlist_url").notNull().default(""),
+  onboarded: integer("onboarded").notNull().default(0),
+  legacy: integer("legacy").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// The personalised routine, built for this person by their agent
+// from the exercise database (exercise_catalog) and the research in
+// RESEARCH.md, after the conversational onboarding. The repo ships
+// the database, the research, the base UI, and a default template
+// (program.ts) — not one hard-coded routine for everyone. When a
+// routine row exists, its days replace the default template day by
+// day (template_index 0–4); when none exists, the defaults render.
+// Slot IDs are supplied by the builder and kept stable across
+// revisions so logged sets keep mapping to the same exercise.
+export const personalRoutine = sqliteTable("personal_routine", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull().default(""),
+  rationale: text("rationale").notNull().default(""),
+  builtBy: text("built_by").notNull().default("agent"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const routineSlots = sqliteTable("routine_slots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  templateIndex: integer("template_index").notNull(),
+  dayTitle: text("day_title").notNull().default(""),
+  dayFocus: text("day_focus").notNull().default(""),
+  blockId: text("block_id").notNull(),
+  blockTitle: text("block_title").notNull(),
+  blockKind: text("block_kind").notNull().default("superset"),
+  blockRounds: integer("block_rounds").notNull().default(3),
+  blockNote: text("block_note").notNull().default(""),
+  position: integer("position").notNull(),
+  slotId: text("slot_id").notNull(),
+  exerciseName: text("exercise_name").notNull(),
+  prescription: text("prescription").notNull().default(""),
+  note: text("note").notNull().default(""),
+  kind: text("kind").notNull().default("strength"),
+  alternatives: text("alternatives").notNull().default("[]"),
+});
+
 // Goal-block settings live on the settings row: block_length is 12,
 // 16, or 20 weeks depending on the goal. The program itself is
 // unbounded; blocks repeat and progress, they do not end it.

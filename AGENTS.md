@@ -21,3 +21,20 @@ This artifact's data lives in `~/workspace/ts-spaces/<slug>/app.db`, managed by
 the app. If you are the main agent, follow your own Artifacts instructions for
 reading and changing a web artifact's records. Do not run sqlite or scripts
 against `~/workspace/ts-spaces/<slug>/app.db`.
+
+## Personal setup, exercise database, agent-built routines
+
+The repo ships the exercise database (`client/src/catalog.ts`, stored
+in `exercise_catalog` / `exercise_occurrences`, read via
+`getExerciseCatalog`), the full research (`docs/research/`, indexed
+by `RESEARCH.md`), and a base UI with a default template
+(`client/src/program.ts`) — not one hard-coded routine for everyone.
+A new person answers conversational onboarding (one question at a
+time: name, goals, issues, training days, experience, music taste;
+`client/src/onboarding.tsx`, saved via `completeProfile`), and their
+agent composes their routine from the database + research, saving it
+via `savePersonalRoutine` (replaces defaults day by day;
+`clearPersonalRoutine` restores defaults). Never hard-code one
+person's goals, issues, or music as defaults for the next. Installs
+predating setup carry a legacy profile (migration 0008) and keep
+their program, schedule, and music untouched. See README.md.

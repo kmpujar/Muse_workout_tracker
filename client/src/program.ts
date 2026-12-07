@@ -1298,7 +1298,7 @@ function stretchBlock(prefix: string, dayIndex: number, week: number): Checklist
 export function getRestDayPlan(dayIndex: number): DayPlan {
   return {
     dayIndex,
-    short: dayIndex === 5 ? "Sat" : "Sun",
+    short: dayIndex === 5 ? "Sat" : dayIndex === 6 ? "Sun" : "Rest",
     title: "Mobility & Recovery",
     focus: "Optional. Easy movement only, not a training day",
     blocks: [
@@ -2230,6 +2230,23 @@ export function shortenPlan(plan: DayPlan): DayPlan {
     // version before it became its own block, and it still counts.
     return b.id === "mobility" || b.id.endsWith("-finish") || b.id.endsWith("-stretches") || b.id.endsWith("-knee");
   });
+  // A personalised routine built by the agent may not use the
+  // default block IDs. Its Short version is the first superset
+  // plus every checklist block (mobility, finisher, stretches).
+  const hasChecklist = blocks.some((b) => b.kind === "checklist");
+  if (!hasChecklist && plan.blocks.some((b) => b.kind === "checklist")) {
+    let kept = false;
+    return {
+      ...plan,
+      blocks: plan.blocks.filter((b) => {
+        if (b.kind === "checklist") return true;
+        if (b.id.includes("run")) return true;
+        if (kept) return false;
+        kept = true;
+        return true;
+      }),
+    };
+  }
   return { ...plan, blocks };
 }
 

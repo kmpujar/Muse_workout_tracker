@@ -1,0 +1,11 @@
+# Batch 03 — searched 2026-11-25 (index, site:youtube.com)
+- Single-Arm Cable Fly: "Single-Arm Cable Chest Fly (Right) - Proper Form & Technique | ATLETICA" — https://www.youtube.com/watch?v=PM9c6QwW2lY
+- Mid-Height Cable Fly: "Cable Chest Fly: Perfect Form for All Chest Areas" (covers middle chest, pulley at shoulder height) — https://www.youtube.com/watch?v=tYxbYHT3EAc
+- Feet-Elevated Push-Up: "1052 | Decline Push Up on Weight Bag" (description: Also known as: Feet Elevated Push Up) — https://www.youtube.com/watch?v=vDq9QSI6YPQ
+- Close-Grip Push-Up: "Close-Grip Push-Ups: Build Stronger Triceps & Chest | PUSH-UP FOR ALL @All-AgesFitness #PushUps" — https://www.youtube.com/watch?v=SE9798EoUuc
+- Weighted Push-Up: NO direct watch found yet (best was a Short). NEED re-search.
+- Push-Up (proper form): "The Perfect Push-Up To Build Muscle (AVOID THESE MISTAKES!)" — https://www.youtube.com/watch?v=MO10KOoQx5E
+- Decline Push-Up: "How To Do A Decline Push Up" — https://www.youtube.com/watch?v=QBlYp-EwHlo
+- Dumbbell Shoulder Press: "Standing Dumbbell Shoulder Press (Tutorial + Tips) | Team Evolve" — https://www.youtube.com/watch?v=bmy7tIopNt4
+- Landmine Press: "Landmine Press: Stop Leaning Into the Bar" — https://www.youtube.com/watch?v=iZp_3GJtjLE
+- Half-Kneeling Press: "Half Kneeling Single Arm DB Shoulder Press (Exercise Library)" — https://www.youtube.com/watch?v=d3CRIDSCOhw

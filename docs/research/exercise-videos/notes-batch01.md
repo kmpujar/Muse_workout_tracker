@@ -1,0 +1,11 @@
+# Batch 01 — searched 2026-11-25 (index)
+- Chin-Up: NO direct watch URL in results. Embed seen: qV7vOUcUfD4 (Barbell Logic "How To Do Chin-Ups: A Complete Tutorial") — needs direct YouTube search.
+- Neutral-Grip Pull-Up: FOUND direct — "How to Do Neutral Grip Pullups | Perfect Form in 30 Seconds" — https://www.youtube.com/watch?v=A3kl7Do0a3g
+- Chest-to-Bar Pull-Up: FOUND direct — "Chest to Bar Pull Up Progression (5 Step)" — https://www.youtube.com/watch?v=tITm7RLfQUY
+- Band-Assisted Pull-Up: FOUND direct — "👉 Band-Assisted Pull-Ups – Build Strength & Master the Movement" — https://www.youtube.com/watch?v=N9d2pgjdHHU
+- Cable Lat Pulldown: NO direct watch; shorts saIjFgwezww seen, embed AOpi-p0cJkc seen (WellFit/FitnessVolt). Needs direct search.
+- Single-Arm Cable Pulldown: NO direct watch; embed HBC5s98wXko seen (Bodybuilding-Wizard single-arm lat pulldown). Needs direct search.
+- Inverted Row: NO direct watch; embed CEes6CJXCPU seen. Needs direct search.
+- Seated Cable Row: FOUND direct — "Seated Cable Row – Full Video Tutorial & Exercise Guide" — https://www.youtube.com/watch?v=CsROhQ1onAg
+- Bent-Over Dumbbell Row: NO direct watch; embed 224Uwi6xhcc / -koP10y1qZI seen. Needs direct search.
+- Chest-Supported Row: FOUND direct — "BWS Programs - Dumbbell Chest Supported Row" — https://www.youtube.com/watch?v=kNvy2_9Ji2w

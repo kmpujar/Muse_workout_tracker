@@ -1,0 +1,7 @@
+# Cardio / hybrid / 10k — notes
+Read 2026-11-25, index unless noted verified live.
+- HIIT VO2max: Wen et al 2019, J Sci Med Sport, 53 RCTs. Short/low-volume/short-term HIIT helps vs control; long-interval >=2min, high-volume >=15min, >=4-12 weeks larger and only those beat MICT (SMD 0.65-1.07). Verified live: https://pubmed.ncbi.nlm.nih.gov/30733142/
+- Concurrent training 2021 meta-analysis 43 studies, 1090 participants: no interference with maximal strength/hypertrophy vs strength alone regardless of running vs cycling; reduced explosive strength when same session. Via https://relentlessforwardcommotion.com/does-running-burn-muscle/ ; https://www.bodyspec.com/blog/post/hybrid_training_building_strength_and_endurance_together — separate sessions >=3h, lift first.
+- ACSM/HHS: 150-300 min moderate or 75-150 min vigorous/week + strength >=2 days/week. Source: https://corkscrew.acsm.org/fittest-us-cities-2024/ ; https://stacks.cdc.gov/view/cdc/157024/cdc_157024_DS1.pdf
+- 10k from 5k: 8 weeks, 3 runs/week, long run to 6-7 miles / 10km, one quality session. Sources: https://www.motera.app/10km-training-plan ; https://thedropbag.com/training/10k-training-plan-beginners/
+- Detraining: strength well maintained first weeks, losses grow after; 3-6 weeks off = 2-4 weeks to rebuild, start 50-70% load, 2-3x/week full-body first. Source: https://brickgym.app/en/blog/back-to-the-gym-after-a-break/

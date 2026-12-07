@@ -1,8 +1,10 @@
 // Actions for the Workout Tracker.
 //
 // The program template (exercises, superset blocks, weekly progression)
-// lives in the client; the server stores what the user records (the
-// program start date and goal-block length, one session row per
+// lives in the client; the server stores what the user records (their
+// personal setup from the conversational first-run onboarding — goals,
+// issues, training days, experience, music taste — the program start
+// date and goal-block length, one session row per
 // trained date, per-exercise set logs including exercise swaps,
 // checklist items, and adhoc exercises logged outside the program)
 // plus the comprehensive exercise list: every exercise in the
@@ -17,7 +19,15 @@ import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk"
 import { asc, eq } from "drizzle-orm";
 import * as schema from "./schema";
 
-const DEFAULT_START_DATE = "2026-12-06"; // Sunday — weeks run Sun–Sat.
+// A fresh install starts on the Sunday of the current week (weeks
+// run Sun–Sat); completing personal setup sets the exact Sunday
+// from the person's own timezone. No fixed date is baked in.
+function defaultStartDate(): string {
+  const now = new Date();
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  sunday.setDate(sunday.getDate() - sunday.getDay());
+  return `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+}
 
 const setEntry = z.object({
   w: z.string().max(12),
@@ -63,6 +73,232 @@ const sessionShape = z.object({
 
 type SessionShape = z.infer<typeof sessionShape>;
 
+// ---------- personal setup (conversational onboarding) ----------
+// A new person setting this up in their own Muse answers a few
+// natural questions, one at a time — name, goals, issues, training
+// days, experience, music taste — and completeProfile saves the
+// answers and derives their weekly schedule from them. No answer
+// defaults to any particular person's goals, issues, or music. An
+// install that predates onboarding carries a legacy profile
+// (migration 0008): onboarded, standard Mon–Fri schedule, no
+// answers invented, existing program and music untouched.
+
+const GOAL_IDS = [
+  "general-athleticism",
+  "strength",
+  "muscle",
+  "10k",
+  "ski-readiness",
+  "climbing",
+] as const;
+const ISSUE_IDS = [
+  "none",
+  "knee",
+  "hamstrings",
+  "lower-back",
+  "shoulder",
+  "ankle",
+  "other",
+] as const;
+const EXPERIENCE_IDS = [
+  "beginner",
+  "returning",
+  "intermediate",
+  "advanced",
+  "unspecified",
+] as const;
+const MUSIC_GENRE_IDS = [
+  "rock",
+  "metal",
+  "hip-hop",
+  "pop",
+  "workout-mixes",
+  "something-else",
+  "none",
+] as const;
+
+const profileShape = z.object({
+  displayName: z.string(),
+  goals: z.array(z.string()),
+  goalNote: z.string(),
+  issues: z.array(z.string()),
+  issueNote: z.string(),
+  trainingDays: z.array(z.number()),
+  schedule: z.array(z.number()),
+  experience: z.string(),
+  musicGenres: z.array(z.string()),
+  musicNote: z.string(),
+  playlistUrl: z.string(),
+  onboarded: z.boolean(),
+  legacy: z.boolean(),
+});
+
+type ProfileShape = z.infer<typeof profileShape>;
+
+const LEGACY_SCHEDULE = [6, 0, 1, 2, 3, 4, 5];
+
+// Which sessions a week holds, in order, for a given number of
+// training days. Mirrors templateSequence/buildSchedule in
+// client/src/profile.ts (the client previews the week; this copy is
+// authoritative when answers are saved) — keep the two in step.
+function buildSchedule(trainingDays: number[], goals: string[]): number[] {
+  const days = [...new Set(trainingDays)]
+    .filter((d) => d >= 0 && d <= 6)
+    .sort((a, b) => a - b);
+  const runnerFirst =
+    goals.includes("10k") &&
+    !goals.some((g) =>
+      ["strength", "muscle", "ski-readiness", "climbing"].includes(g),
+    );
+  const sequence =
+    days.length >= 5
+      ? [0, 1, 2, 3, 4]
+      : days.length === 4
+        ? runnerFirst
+          ? [0, 1, 3, 4]
+          : [0, 1, 2, 4]
+        : runnerFirst
+          ? [0, 1, 3]
+          : [0, 2, 4];
+  const schedule = [6, 5, 5, 5, 5, 5, 5];
+  days.forEach((weekday, i) => {
+    const template = sequence[i];
+    if (template !== undefined) schedule[weekday] = template;
+  });
+  return schedule;
+}
+
+function parseStoredArray(text: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadProfile(ctx: Ctx): Promise<ProfileShape | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.userProfile);
+  const row = rows[0];
+  if (!row) return null;
+  const strings = (text: string) =>
+    parseStoredArray(text).filter((x): x is string => typeof x === "string");
+  const numbers = (text: string) =>
+    parseStoredArray(text).filter((x): x is number => typeof x === "number");
+  const schedule = numbers(row.schedule);
+  return {
+    displayName: row.displayName,
+    goals: strings(row.goals),
+    goalNote: row.goalNote,
+    issues: strings(row.issues),
+    issueNote: row.issueNote,
+    trainingDays: numbers(row.trainingDays),
+    schedule: schedule.length === 7 ? schedule : [...LEGACY_SCHEDULE],
+    experience: row.experience,
+    musicGenres: strings(row.musicGenres),
+    musicNote: row.musicNote,
+    playlistUrl: row.playlistUrl,
+    onboarded: row.onboarded === 1,
+    legacy: row.legacy === 1,
+  };
+}
+
+// ---------- personalised routine (built by the agent) ----------
+// The repo ships the exercise database, the research, the base UI,
+// and a default template — not one hard-coded routine for everyone.
+// After onboarding, the person's agent composes their routine from
+// the catalog (getExerciseCatalog) for their goals, issues,
+// experience, and days, and saves it here. A saved routine replaces
+// the default template day by day; no routine means defaults.
+
+const routineSlotShape = z.object({
+  templateIndex: z.number(),
+  dayTitle: z.string(),
+  dayFocus: z.string(),
+  blockId: z.string(),
+  blockTitle: z.string(),
+  blockKind: z.string(),
+  blockRounds: z.number(),
+  blockNote: z.string(),
+  position: z.number(),
+  slotId: z.string(),
+  exerciseName: z.string(),
+  prescription: z.string(),
+  note: z.string(),
+  kind: z.string(),
+  alternatives: z.array(
+    z.object({ name: z.string(), prescription: z.string() }),
+  ),
+});
+
+const routineShape = z.object({
+  name: z.string(),
+  rationale: z.string(),
+  builtBy: z.string(),
+  updatedAt: z.string(),
+  slots: z.array(routineSlotShape),
+});
+
+type RoutineShape = z.infer<typeof routineShape>;
+
+async function loadRoutine(ctx: Ctx): Promise<RoutineShape | null> {
+  const db = ctx.db<typeof schema>();
+  const metaRows = await db.select().from(schema.personalRoutine);
+  const meta = metaRows[0];
+  if (!meta) return null;
+  const rows = await db
+    .select()
+    .from(schema.routineSlots)
+    .orderBy(asc(schema.routineSlots.templateIndex), asc(schema.routineSlots.position));
+  if (rows.length === 0) return null;
+  return {
+    name: meta.name,
+    rationale: meta.rationale,
+    builtBy: meta.builtBy,
+    updatedAt: meta.updatedAt.toISOString(),
+    slots: rows.map((r) => ({
+      templateIndex: r.templateIndex,
+      dayTitle: r.dayTitle,
+      dayFocus: r.dayFocus,
+      blockId: r.blockId,
+      blockTitle: r.blockTitle,
+      blockKind: r.blockKind,
+      blockRounds: r.blockRounds,
+      blockNote: r.blockNote,
+      position: r.position,
+      slotId: r.slotId,
+      exerciseName: r.exerciseName,
+      prescription: r.prescription,
+      note: r.note,
+      kind: r.kind,
+      alternatives: parseStoredArray(r.alternatives).flatMap((a) => {
+        if (typeof a !== "object" || a === null) return [];
+        const rec = a as Record<string, unknown>;
+        return typeof rec.name === "string"
+          ? [
+              {
+                name: rec.name,
+                prescription:
+                  typeof rec.prescription === "string" ? rec.prescription : "",
+              },
+            ]
+          : [];
+      }),
+    })),
+  };
+}
+
+// The template a date runs by default under the person's own
+// schedule (their chosen training days), before any swap.
+async function defaultTemplateFor(ctx: Ctx, dateKey: string): Promise<number> {
+  const profile = await loadProfile(ctx);
+  const schedule = profile?.schedule ?? LEGACY_SCHEDULE;
+  const [y = 2026, m = 1, d = 1] = dateKey.split("-").map(Number);
+  const weekday = new Date(y, m - 1, d).getDay(); // Sunday = 0
+  return schedule[weekday] ?? calendarDayIndex(dateKey);
+}
+
 const sessionArgs = {
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   week: z.number().int().min(1).max(20),
@@ -83,8 +319,9 @@ async function ensureSettings(
       blockLength: existing.blockLength,
       programVersion: existing.programVersion,
     };
-  await db.insert(schema.settings).values({ id: 1, startDate: DEFAULT_START_DATE });
-  return { startDate: DEFAULT_START_DATE, blockLength: 12, programVersion: 2 };
+  const startDate = defaultStartDate();
+  await db.insert(schema.settings).values({ id: 1, startDate });
+  return { startDate, blockLength: 12, programVersion: 2 };
 }
 
 async function ensureSession(
@@ -182,9 +419,11 @@ const okResponse = z.object({ ok: z.literal(true) });
 // ---------- day swaps ----------
 // A swap exchanges what runs on two dates — in the same Sun–Sat week
 // or across weeks. The effective assignment for a date is its stored
-// row, or its own calendar weekday when no row exists. Assignments
-// 0–4 are a week's training templates (Mon press, Tue run, Wed squat,
-// Thu run, Fri deadlift), shown in a Sunday-first week; 5–6 mean a
+// row, or the person's own schedule for that weekday when no row
+// exists (their chosen training days; the standard Mon–Fri week for
+// a legacy profile). Assignments
+// 0–4 are a week's training templates (press, long run, squat,
+// quality run, deadlift), shown in a Sunday-first week; 5–6 mean a
 // rest day. Because a swap only ever exchanges two dates'
 // assignments, no session is ever dropped or duplicated: the program
 // keeps exactly 3 strength days per week on average across the weeks
@@ -210,8 +449,8 @@ async function loadAssignments(
 
 async function setAssignment(ctx: Ctx, date: string, dayIndex: number) {
   const db = ctx.db<typeof schema>();
-  if (dayIndex === calendarDayIndex(date)) {
-    // Back to its own calendar day — no row needed.
+  if (dayIndex === (await defaultTemplateFor(ctx, date))) {
+    // Back to the person's own schedule for that weekday — no row needed.
     await db
       .delete(schema.dayAssignments)
       .where(eq(schema.dayAssignments.date, date));
@@ -418,9 +657,11 @@ async function loadExerciseCatalog(ctx: Ctx) {
 export const Actions = {
   getState: defineAction({
     description:
-      "Returns the program start date, goal-block length, and program design version (1 previous, 2 research-aligned), every logged workout session with its exercise set logs and checklist items, day-swap assignments, and adhoc exercises logged outside the program.",
+      "Returns the person's personal setup profile (null when a new user has not done the conversational onboarding yet — ask them a few natural questions, one at a time, about their goals, issues, training days, experience, and music taste, then save with completeProfile; never assume another person's answers), the program start date, goal-block length, and program design version (1 previous, 2 research-aligned), every logged workout session with its exercise set logs and checklist items, day-swap assignments, and adhoc exercises logged outside the program.",
     request: z.object({}),
     response: z.object({
+      profile: profileShape.nullable(),
+      routine: routineShape.nullable(),
       startDate: z.string(),
       blockLength: z.number(),
       programVersion: z.number(),
@@ -432,10 +673,213 @@ export const Actions = {
     }),
     async handler(ctx) {
       const { startDate, blockLength, programVersion } = await ensureSettings(ctx);
+      const profile = await loadProfile(ctx);
+      const routine = await loadRoutine(ctx);
       const sessions = await loadSessions(ctx);
       const assignments = await loadAssignments(ctx);
       const adhoc = await loadAdhoc(ctx);
-      return { startDate, blockLength, programVersion, sessions, assignments, adhoc };
+      return { profile, routine, startDate, blockLength, programVersion, sessions, assignments, adhoc };
+    },
+  }),
+
+  completeProfile: defineAction({
+    description:
+      "Saves the answers from the conversational first-run setup and derives the person's personalised weekly schedule from their training days and goals. Before calling, ask the person a few natural questions one at a time (what to call them, their goals, any issues to train around, which days they can train, their experience, and their music taste) — do not fill in another person's goals, issues, or music. On first setup this also sets the program start to the Sunday of startDate's week and the block length (16 weeks for a beginner, otherwise 12); redoing setup later updates the profile and schedule without touching the start date, block length, or any logged data.",
+    request: z.object({
+      displayName: z.string().trim().max(60),
+      goals: z.array(z.enum(GOAL_IDS)).max(6),
+      goalNote: z.string().trim().max(300),
+      issues: z.array(z.enum(ISSUE_IDS)).max(7),
+      issueNote: z.string().trim().max(300),
+      trainingDays: z
+        .array(z.number().int().min(0).max(6))
+        .min(3)
+        .max(5),
+      experience: z.enum(EXPERIENCE_IDS),
+      musicGenres: z.array(z.enum(MUSIC_GENRE_IDS)).max(7),
+      musicNote: z.string().trim().max(200),
+      playlistUrl: z
+        .string()
+        .trim()
+        .max(500)
+        .refine(
+          (v) =>
+            v === "" ||
+            /^https:\/\/(open\.spotify\.com|music\.apple\.com)\//.test(v),
+          "Paste a Spotify or Apple Music playlist link, or leave it blank.",
+        ),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await ensureSettings(ctx);
+      const existing = await loadProfile(ctx);
+      const firstSetup = !existing || !existing.onboarded;
+      const trainingDays = [...new Set(args.trainingDays)].sort((a, b) => a - b);
+      if (trainingDays.length < 3 || trainingDays.length > 5) {
+        throw new Error("Pick 3 to 5 training days.");
+      }
+      // "None" answers stand alone; real answers win if both arrive.
+      const issues = args.issues.includes("none") && args.issues.length > 1
+        ? args.issues.filter((i) => i !== "none")
+        : args.issues;
+      const musicGenres =
+        args.musicGenres.includes("none") && args.musicGenres.length > 1
+          ? args.musicGenres.filter((g) => g !== "none")
+          : args.musicGenres;
+      const values = {
+        id: 1,
+        displayName: args.displayName,
+        goals: JSON.stringify(args.goals),
+        goalNote: args.goalNote,
+        issues: JSON.stringify(issues),
+        issueNote: args.issueNote,
+        trainingDays: JSON.stringify(trainingDays),
+        schedule: JSON.stringify(buildSchedule(trainingDays, args.goals)),
+        experience: args.experience,
+        musicGenres: JSON.stringify(musicGenres),
+        musicNote: args.musicNote,
+        playlistUrl: args.playlistUrl,
+        onboarded: 1,
+        legacy: 0,
+        updatedAt: new Date(),
+      };
+      if (existing) {
+        await db
+          .update(schema.userProfile)
+          .set(values)
+          .where(eq(schema.userProfile.id, 1));
+      } else {
+        await db.insert(schema.userProfile).values(values);
+      }
+      if (firstSetup) {
+        const [y = 2026, m = 1, d = 1] = args.startDate.split("-").map(Number);
+        const picked = new Date(y, m - 1, d);
+        picked.setDate(picked.getDate() - picked.getDay()); // snap to Sunday
+        const sunday = `${picked.getFullYear()}-${String(picked.getMonth() + 1).padStart(2, "0")}-${String(picked.getDate()).padStart(2, "0")}`;
+        await db
+          .update(schema.settings)
+          .set({
+            startDate: sunday,
+            blockLength: args.experience === "beginner" ? 16 : 12,
+          })
+          .where(eq(schema.settings.id, 1));
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  savePersonalRoutine: defineAction({
+    description:
+      "Saves the personalised routine the agent built for this person from the exercise database (getExerciseCatalog) and the research, replacing the default template day by day. Compose it after the conversational onboarding, for their goals, issues, experience, and training days: templateIndex 0 press, 1 long run, 2 squat, 3 quality run, 4 deadlift (only the days in their schedule need building); blocks in session order (mobility, power, main supersets of at most 4 exercises, finisher, closing stretches); every exercise with a prescription and swap alternatives from the catalog where possible. Keep slotIds stable across revisions so logged sets keep mapping. Rationale is shown to the person in plain words.",
+    request: z.object({
+      name: z.string().trim().min(1).max(120),
+      rationale: z.string().trim().max(1000),
+      builtBy: z.enum(["agent", "onboarding"]).default("agent"),
+      slots: z
+        .array(
+          z.object({
+            templateIndex: z.number().int().min(0).max(4),
+            dayTitle: z.string().trim().min(1).max(80),
+            dayFocus: z.string().trim().max(200),
+            blockId: z.string().trim().min(1).max(60),
+            blockTitle: z.string().trim().min(1).max(80),
+            blockKind: z.enum(["superset", "checklist"]),
+            blockRounds: z.number().int().min(1).max(6),
+            blockNote: z.string().trim().max(300),
+            position: z.number().int().min(0).max(200),
+            slotId: z.string().trim().min(1).max(80),
+            exerciseName: z.string().trim().min(1).max(120),
+            prescription: z.string().trim().max(120),
+            note: z.string().trim().max(300),
+            kind: z.enum(["strength", "run"]),
+            alternatives: z
+              .array(
+                z.object({
+                  name: z.string().trim().min(1).max(120),
+                  prescription: z.string().trim().max(120),
+                }),
+              )
+              .max(6),
+          }),
+        )
+        .min(1)
+        .max(160),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      // Hard rule, same as the default template: a superset block
+      // never renders more than 4 rows.
+      const blockSizes = new Map<string, number>();
+      for (const s of args.slots) {
+        if (s.blockKind !== "superset") continue;
+        const key = `${s.templateIndex}:${s.blockId}`;
+        const n = (blockSizes.get(key) ?? 0) + 1;
+        if (n > 4) {
+          throw new Error(
+            `Block "${s.blockTitle}" has more than 4 exercises. Split it into two blocks.`,
+          );
+        }
+        blockSizes.set(key, n);
+      }
+      const db = ctx.db<typeof schema>();
+      const existing = await db.select().from(schema.personalRoutine);
+      const now = new Date();
+      const meta = {
+        id: 1,
+        name: args.name,
+        rationale: args.rationale,
+        builtBy: args.builtBy,
+        updatedAt: now,
+      };
+      if (existing[0]) {
+        await db
+          .update(schema.personalRoutine)
+          .set(meta)
+          .where(eq(schema.personalRoutine.id, 1));
+      } else {
+        await db.insert(schema.personalRoutine).values(meta);
+      }
+      await db.delete(schema.routineSlots);
+      for (let i = 0; i < args.slots.length; i += 50) {
+        await db.insert(schema.routineSlots).values(
+          args.slots.slice(i, i + 50).map((s) => ({
+            templateIndex: s.templateIndex,
+            dayTitle: s.dayTitle,
+            dayFocus: s.dayFocus,
+            blockId: s.blockId,
+            blockTitle: s.blockTitle,
+            blockKind: s.blockKind,
+            blockRounds: s.blockRounds,
+            blockNote: s.blockNote,
+            position: s.position,
+            slotId: s.slotId,
+            exerciseName: s.exerciseName,
+            prescription: s.prescription,
+            note: s.note,
+            kind: s.kind,
+            alternatives: JSON.stringify(s.alternatives),
+          })),
+        );
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  clearPersonalRoutine: defineAction({
+    description:
+      "Removes the personalised routine so the base default template renders again. Logged sessions and set logs are kept.",
+    request: z.object({}),
+    response: okResponse,
+    async handler(ctx): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db.delete(schema.routineSlots);
+      await db.delete(schema.personalRoutine);
+      ctx.invalidateQueries();
+      return { ok: true };
     },
   }),
 
@@ -455,9 +899,11 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const rows = await db.select().from(schema.dayAssignments);
       const effA =
-        rows.find((r) => r.date === dateA)?.dayIndex ?? calendarDayIndex(dateA);
+        rows.find((r) => r.date === dateA)?.dayIndex ??
+        (await defaultTemplateFor(ctx, dateA));
       const effB =
-        rows.find((r) => r.date === dateB)?.dayIndex ?? calendarDayIndex(dateB);
+        rows.find((r) => r.date === dateB)?.dayIndex ??
+        (await defaultTemplateFor(ctx, dateB));
       await setAssignment(ctx, dateA, effB);
       await setAssignment(ctx, dateB, effA);
       // Sessions already logged on those dates follow their workout:
@@ -477,7 +923,7 @@ export const Actions = {
 
   clearWeekSwaps: defineAction({
     description:
-      "Clears day swaps for the given dates (one Sun–Sat week, plus any cross-week swap counterparts in other weeks so an exchange is never half-undone), returning each date to its own calendar day, and retitles any logged sessions on those dates back to their own day.",
+      "Clears day swaps for the given dates (one Sun–Sat week, plus any cross-week swap counterparts in other weeks so an exchange is never half-undone), returning each date to the person's own schedule for that weekday, and retitles any logged sessions on those dates back to their own day.",
     request: z.object({
       entries: z
         .array(
@@ -636,7 +1082,7 @@ export const Actions = {
 
   getExerciseCatalog: defineAction({
     description:
-      "Returns the stored comprehensive exercise list with muscle-group tags and where each exercise occurs, plus a body-part audit computed from the stored rows (direct days and fractional sets per week in representative Build weeks, and which contexts each muscle appears in).",
+      "Returns the exercise database: the stored comprehensive exercise list with muscle-group tags and where each exercise occurs (days, blocks, warm-ups, cool-downs, rest days, swap alternatives), plus a body-part audit computed from the stored rows (direct days and fractional sets per week in representative Build weeks, and which contexts each muscle appears in). This is the database the agent composes a person's routine from, together with RESEARCH.md in the repo.",
     request: z.object({}),
     response: z.object({
       hash: z.string().nullable(),

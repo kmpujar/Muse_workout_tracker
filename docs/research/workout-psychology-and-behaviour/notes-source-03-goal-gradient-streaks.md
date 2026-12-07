@@ -1,0 +1,7 @@
+# Goal gradient + broken streaks
+Goal gradient URL: https://business.columbia.edu/faculty/research/goal-gradient-hypothesis-resurrected-purchase-acceleration-illusionary-goal
+Read 2026-11-25 via browser_open. Kivetz, Urminsky & Zheng 2006 J Marketing Research 43:39-58. Coffee buyers purchase more frequently closer to free coffee; illusionary progress (12-stamp card, 2 pre-stamped) completed 10 purchases faster than regular 10-stamp card; stronger acceleration predicted retention/reengagement. Hull 1932 origin.
+Streaks URL: https://lerner.udel.edu/seeing-opportunity/lerner-professor-researches-how-streaks-motivate-us/
+Read 2026-11-25 via browser_open. Silverman & Barasch, J Consumer Research 2023;49(6):1095-1117, doi 10.1093/jcr/ucac029, 7 studies. Intact streaks increase subsequent engagement independent of actual past behaviour — display alone matters. Broken streak especially demotivating; streak becomes goal in itself; repair attenuates effect; authors advise not highlighting broken streaks / not sending 'you broke your streak' notices; what counts as a streak is malleable.
+Manuscript: https://udspace.udel.edu/server/api/core/bitstreams/7e3e3b64-8bf2-4527-ac93-94a160358165/content — index only, with numbers: repair lifted continuation 68.66% to 85.20% vs 93.14% intact (from secondary summary, treat cautiously).
+Loss aversion: Kahneman & Tversky 1979 prospect theory, losses loom larger than gains, roughly 2x — via search index, Wikipedia/Chicago Booth summary.

@@ -1,0 +1,11 @@
+# Batch 04 — searched 2026-11-25 (index, site:youtube.com)
+- Pike Push-Up: "How to do a Pike Push-Up" — https://www.youtube.com/watch?v=XckEEwa1BPI
+- Push Press: "How To Do A Barbell Push Press" — https://www.youtube.com/watch?v=HKx22sWywxc
+- Z Press: "Barbell Z-Press | Core Stability & Overhead Strength" — https://www.youtube.com/watch?v=V9qaD0dj5LU
+- Band Pull-Apart: "How to Do A Band Pull Apart - Posture Exercises - Wellen" — https://www.youtube.com/watch?v=kZNeqj-wtE0
+- Rear-Delt Fly: "Dumbbell Bent Over Rear Delt Fly" — https://www.youtube.com/watch?v=zA-vK74AgEc
+- Cable External Rotation: "Abducted shoulder external rotation with cable pulley" — https://www.youtube.com/watch?v=t-KVtqmT2xc
+- Y-Raise: "Dumbbell Y Raise" — https://www.youtube.com/watch?v=QjrusBoBEZA
+- Prone Trap Raise: "Prone Lower Trap Raise" — https://www.youtube.com/watch?v=_7ToR-9HVgk
+- Cable Y-Raise: PROVISIONAL "15 BEST Shoulder Exercises For Growth (And How To Use Them)" (includes standing cable Y-raise section) — https://www.youtube.com/watch?v=oq77AW1XNbc — dedicated cable Y-raise video not clearly titled in results; may re-search.
+- Good Morning: "How To Do A Barbell Good Morning" — https://www.youtube.com/watch?v=nWyx81AfTos

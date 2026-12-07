@@ -1,0 +1,11 @@
+# Batch 02 — searched 2026-11-25 (index, site:youtube.com)
+- Meadows Row: "Exercise Index - Meadows Row" — https://www.youtube.com/watch?v=EsmIWi_0lio
+- T-Bar Row: "T-Bar Row Form: Same Angle, 10 Reps x 3 Sets | Science-Based Back Workout for Beginners | Diet" — https://www.youtube.com/watch?v=TZfFY_5VyWQ
+- Pendlay Row: "Pendlay Row | Olympic Weightlifting Exercise Library" — https://www.youtube.com/watch?v=cYVkgmPqRMw
+- Wide-Grip Cable Row: "How To: Wide Grip Seated Cable Row" — https://www.youtube.com/watch?v=y7h823PdWIY
+- Ring Dip: "Ring Dip Tutorial | With Progressions" — https://www.youtube.com/watch?v=EyA7h8zCmkQ
+- Bench Dip: "How to Perform a Body Weight Bench Dip | Proper Form" — https://www.youtube.com/watch?v=GM-2zbtkVXY
+- Incline Barbell Press: "How To Do A Barbell Incline Bench Press" — https://www.youtube.com/watch?v=2jFFCy8JBU8
+- Incline Dumbbell Fly: "Incline Dumbbell Chest Fly Exercise Demonstration | Form Tips for Pain Free Movement!" — https://www.youtube.com/watch?v=o4J6um6EQEM
+- Incline Squeeze Press: "How To Do A Dumbbell Squeeze Press" (incline demo in description) — https://www.youtube.com/watch?v=1iQt5BwSWYg
+- Reverse-Grip Dumbbell Press: "Reverse Grip Incline Press (Dumbbell)" — https://www.youtube.com/watch?v=sx3DPHEV9cc
