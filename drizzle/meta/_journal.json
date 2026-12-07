@@ -57,6 +57,13 @@
       "when": 1796611320787,
       "tag": "0008_user_profile_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796613600000,
+      "tag": "0009_coaching_rpe_tests_adjustments",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey(),
@@ -206,6 +206,69 @@ export const exerciseOccurrences = sqliteTable("exercise_occurrences", {
   weeks: text("weeks").notNull().default("[]"),
   prescriptions: text("prescriptions").notNull().default("[]"),
   setsByWeek: text("sets_by_week").notNull().default("{}"),
+});
+
+// ---------- coaching: auto-progression + RPE, life-happens, tests ----------
+// Readiness is logged per date (fresh / okay / wrecked) and shapes
+// that day's suggestion; RPE is logged per exercise slot, per
+// session, and drives the next session's progression (see
+// client/src/coaching.ts). Fitness tests are baseline + re-test
+// every 4–6 weeks. Week adjustments store the one revised-week
+// plan a life-happens event produced, so it survives reloads.
+export const readinessLogs = sqliteTable("readiness_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull().unique(),
+  readiness: text("readiness").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const exerciseRpe = sqliteTable("exercise_rpe", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  sessionId: integer("session_id")
+    .notNull()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  slotId: text("slot_id").notNull(),
+  exerciseName: text("exercise_name").notNull(),
+  rpe: integer("rpe").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const fitnessTests = sqliteTable("fitness_tests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull(),
+  kind: text("kind").notNull(),
+  value: real("value").notNull(),
+  unit: text("unit").notNull().default(""),
+  note: text("note").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const weekAdjustments = sqliteTable("week_adjustments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  weekStart: text("week_start").notNull(),
+  kind: text("kind").notNull(),
+  reason: text("reason").notNull().default(""),
+  planJson: text("plan_json").notNull().default("{}"),
+  status: text("status").notNull().default("active"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
 });
 
 export const exerciseCatalogMeta = sqliteTable("exercise_catalog_meta", {

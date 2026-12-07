@@ -1283,4 +1283,250 @@ export const Actions = {
       return { ok: true };
     },
   }),
+
+  // ---------- coaching: auto-progression + RPE, life-happens, tests ----------
+  // The trainer logic itself lives in client/src/coaching.ts (pure,
+  // tested): double progression from the last logged sets, RPE and
+  // readiness shaping the next suggestion, one revised week per
+  // life event, and baseline / re-test every 4–6 weeks. The server
+  // only stores what the person records, so a suggestion is always
+  // recomputed from their own logged data — never invented.
+  getCoachingState: defineAction({
+    description:
+      "Returns the coaching state: readiness logged per date, RPE logged per exercise slot, fitness tests (baseline and re-tests), and any active life-happens week adjustments. The client recomputes progression suggestions from these plus the logged sessions in getState.",
+    request: z.object({}),
+    response: z.object({
+      readiness: z.array(
+        z.object({
+          date: z.string(),
+          readiness: z.enum(["fresh", "okay", "wrecked"]),
+          note: z.string(),
+        }),
+      ),
+      rpe: z.array(
+        z.object({
+          date: z.string(),
+          slotId: z.string(),
+          exerciseName: z.string(),
+          rpe: z.number(),
+        }),
+      ),
+      tests: z.array(
+        z.object({
+          id: z.number(),
+          date: z.string(),
+          kind: z.string(),
+          value: z.number(),
+          unit: z.string(),
+          note: z.string(),
+        }),
+      ),
+      adjustments: z.array(
+        z.object({
+          id: z.number(),
+          weekStart: z.string(),
+          kind: z.string(),
+          reason: z.string(),
+          planJson: z.string(),
+          status: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const readinessRows = await db.select().from(schema.readinessLogs);
+      const sessionRows = await db.select().from(schema.sessions);
+      const sessionDateById = new Map(sessionRows.map((s) => [s.id, s.date]));
+      const rpeRows = await db.select().from(schema.exerciseRpe);
+      const testRows = await db
+        .select()
+        .from(schema.fitnessTests)
+        .orderBy(asc(schema.fitnessTests.date), asc(schema.fitnessTests.id));
+      const adjRows = await db
+        .select()
+        .from(schema.weekAdjustments)
+        .orderBy(asc(schema.weekAdjustments.weekStart), asc(schema.weekAdjustments.id));
+      return {
+        readiness: readinessRows.map((r) => ({
+          date: r.date,
+          readiness: (r.readiness === "fresh" || r.readiness === "wrecked" ? r.readiness : "okay") as "fresh" | "okay" | "wrecked",
+          note: r.note,
+        })),
+        rpe: rpeRows.map((r) => ({
+          date: sessionDateById.get(r.sessionId) ?? "",
+          slotId: r.slotId,
+          exerciseName: r.exerciseName,
+          rpe: r.rpe,
+        })),
+        tests: testRows.map((t) => ({
+          id: t.id,
+          date: t.date,
+          kind: t.kind,
+          value: t.value,
+          unit: t.unit,
+          note: t.note,
+        })),
+        adjustments: adjRows.map((a) => ({
+          id: a.id,
+          weekStart: a.weekStart,
+          kind: a.kind,
+          reason: a.reason,
+          planJson: a.planJson,
+          status: a.status,
+        })),
+      };
+    },
+  }),
+
+  saveReadiness: defineAction({
+    description:
+      "Logs how today feels before training: fresh, okay, or wrecked. Wrecked pulls the day's suggested loads back about 10% and drops a set per lift; fresh and okay train as planned.",
+    request: z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      readiness: z.enum(["fresh", "okay", "wrecked"]),
+      note: z.string().trim().max(200),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const existing = await db
+        .select()
+        .from(schema.readinessLogs)
+        .where(eq(schema.readinessLogs.date, args.date));
+      const values = {
+        date: args.date,
+        readiness: args.readiness,
+        note: args.note,
+        updatedAt: new Date(),
+      };
+      if (existing[0]) {
+        await db
+          .update(schema.readinessLogs)
+          .set(values)
+          .where(eq(schema.readinessLogs.date, args.date));
+      } else {
+        await db.insert(schema.readinessLogs).values({ ...values, createdAt: new Date() });
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  saveExerciseRpe: defineAction({
+    description:
+      "Logs RPE (1–10, how hard the exercise felt) for one exercise in a session. RPE 7 or less at the top of the rep range is what lets the next session add load; RPE 9–10 holds or backs the load off.",
+    request: z.object({
+      ...sessionArgs,
+      slotId: z.string().min(1).max(80),
+      exerciseName: z.string().min(1).max(120),
+      rpe: z.number().int().min(1).max(10),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const session = await ensureSession(ctx, args);
+      const existing = await db
+        .select()
+        .from(schema.exerciseRpe)
+        .where(eq(schema.exerciseRpe.sessionId, session.id));
+      const found = existing.find((r) => r.slotId === args.slotId);
+      const values = {
+        sessionId: session.id,
+        slotId: args.slotId,
+        exerciseName: args.exerciseName,
+        rpe: args.rpe,
+        updatedAt: new Date(),
+      };
+      if (found) {
+        await db
+          .update(schema.exerciseRpe)
+          .set(values)
+          .where(eq(schema.exerciseRpe.id, found.id));
+      } else {
+        await db.insert(schema.exerciseRpe).values({ ...values, createdAt: new Date() });
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  saveFitnessTest: defineAction({
+    description:
+      "Logs a fitness test result: 5K run time (seconds), bench / squat / deadlift 5RM (lb), ankle dorsiflexion knee-to-wall (cm), or single-leg balance (sec). The first result per kind is the baseline; re-test every 4–6 weeks and the change vs baseline sets the next block.",
+    request: z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      kind: z.enum([
+        "run-5k",
+        "bench-5rm",
+        "squat-5rm",
+        "deadlift-5rm",
+        "ankle-dorsiflexion",
+        "single-leg-balance",
+      ]),
+      value: z.number().min(0).max(100000),
+      unit: z.string().trim().max(20),
+      note: z.string().trim().max(200),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db.insert(schema.fitnessTests).values({
+        date: args.date,
+        kind: args.kind,
+        value: args.value,
+        unit: args.unit,
+        note: args.note,
+      });
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  createWeekAdjustment: defineAction({
+    description:
+      "Stores a life-happens revised week (missed, sick, sore, or travelled) for the given Sun–Sat week, with the plan the client built from the week's sessions. Applying a plan that moves a session uses swapDays for the actual move; this action only stores the plan so it survives reloads.",
+    request: z.object({
+      weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      kind: z.enum(["missed", "sick", "sore", "travelled"]),
+      reason: z.string().trim().max(300),
+      planJson: z.string().max(8000),
+    }),
+    response: z.object({ ok: z.literal(true), id: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const inserted = await db
+        .insert(schema.weekAdjustments)
+        .values({
+          weekStart: args.weekStart,
+          kind: args.kind,
+          reason: args.reason,
+          planJson: args.planJson,
+          status: "active",
+        })
+        .returning();
+      const row = inserted[0];
+      if (!row) throw new Error("Could not save the adjustment.");
+      ctx.invalidateQueries();
+      return { ok: true as const, id: row.id };
+    },
+  }),
+
+  updateWeekAdjustment: defineAction({
+    description:
+      "Marks a life-happens week adjustment active, completed, or dismissed. Dismissing returns the week to the plan as written.",
+    request: z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["active", "completed", "dismissed"]),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.weekAdjustments)
+        .set({ status: args.status, updatedAt: new Date() })
+        .where(eq(schema.weekAdjustments.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
 } satisfies ActionsModule;

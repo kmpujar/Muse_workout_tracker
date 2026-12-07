@@ -1,0 +1,7 @@
+node_modules/
+.bun-cache/
+*.tsbuildinfo
+client/dist/
+server/dist/
+.space-build/
+app.db

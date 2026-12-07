@@ -153,6 +153,11 @@ export interface DayPlan {
   title: string;
   focus: string;
   blocks: Block[];
+  // One plain-language line: why this day looks the way it does this
+  // week — the phase, the anchor, and what the day is for. Rendered
+  // at the top of the day sheet (App.tsx). No jargon: a training
+  // reason a person can read in five seconds and trust.
+  why?: string;
 }
 
 export interface Phase {
@@ -274,7 +279,10 @@ export function goalMilestones(blockLength: BlockLength): GoalMilestone[] {
 // rework: the 10% rule has no evidence behind it (Damsted 2018 review;
 // GRONORUN found 10% and 24% builds injured runners at the same rate).
 // The guardrail that holds up is small absolute steps and no spikes.
-const TUE_MILES = [2, 2.5, 3, 2.5, 3.5, 4, 4.5, 3.5, 5, 6.2, 4.5, 5];
+// The Week 9 → test jump used to be 5 → 6.2 mi (+24%): a test should
+// not be a spike. Week 8's cutback is now 4.0 (not 3.5) and Week 9 is
+// 5.5, so the test is +13% — a one-off checkpoint, not a training jump.
+const TUE_MILES = [2, 2.5, 3, 2.5, 3.5, 4, 4.5, 4, 5.5, 6.2, 4.5, 5];
 
 // Long-run distance for any block length and any block number. The
 // first 12-week block keeps its exact build above. Longer blocks keep
@@ -589,7 +597,11 @@ const PRESS_WARMUP: SimpleItem[][] = [
     { name: "Arm swings", prescription: "2 × 10", note: "Dynamic chest opener — swing across, then open wide." },
     { name: "Scap push-ups", prescription: "2 × 10" },
     { name: "Shoulder CARs", prescription: "2 × 4 / side" },
-    { name: "Overhead triceps stretch", prescription: "20 sec / side" },
+    // No static hold here: the warm-up is dynamic by rule (see the
+    // note on mobilityBlock) — the overhead triceps stretch used to
+    // sit in this variant, contradicting the block's own copy. Static
+    // triceps work belongs in the cool-down, where it already lives.
+    { name: "Wall slides", prescription: "2 × 8" },
   ],
   [
     { name: "Lying Y stretch", prescription: "2 × 6 slow reaches", note: "Chest and shoulder opener for pressing." },
@@ -959,9 +971,14 @@ function consolidateRebuild(blocks: Block[], dayIndex: number): Block[] {
 // unchanged; only their home on the sheet moves.
 const KNEE_BLOCK_PREFIX: Record<number, string> = { 0: "mon", 2: "wed", 4: "fri" };
 
-function withKneeBlock(blocks: Block[], dayIndex: number, week: number, rebuild = week <= 3): Block[] {
+function withKneeBlock(blocks: Block[], dayIndex: number, week: number, rebuild = week <= 3, blockLength: BlockLength = 12): Block[] {
   const items = kneeItems(dayIndex, week, rebuild);
   if (items.length === 0) return blocks;
+  // Knee block cap: a deload or taper must not add work — 2 items.
+  // Build weeks get 3, not 5: the block is prehab, not a second leg
+  // session on a press day. Rebuild already returns 2 from kneeItems.
+  const cap = rebuild ? 2 : isDeloadWeek(week, blockLength) || week >= blockLength - 1 ? 2 : 3;
+  const capped = items.slice(0, cap);
   const kneeBlock: ChecklistBlock = {
     id: `${KNEE_BLOCK_PREFIX[dayIndex] ?? "day"}-knee`,
     title: "Knee & leg strength",
@@ -969,11 +986,12 @@ function withKneeBlock(blocks: Block[], dayIndex: number, week: number, rebuild 
     note: "After Block A. One round of each.",
     items,
   };
+  const kneeBlockCapped: ChecklistBlock = { ...kneeBlock, items: capped };
   const firstSuperset = blocks.findIndex((b) => b.kind === "superset");
-  if (firstSuperset < 0) return [...blocks, kneeBlock];
+  if (firstSuperset < 0) return [...blocks, kneeBlockCapped];
   return [
     ...blocks.slice(0, firstSuperset + 1),
-    kneeBlock,
+    kneeBlockCapped,
     ...blocks.slice(firstSuperset + 1),
   ];
 }
@@ -1015,25 +1033,11 @@ const MON_COND: CondOption[] = [
   { name: "Jump rope", full: "8 × 1 min on / 1 min easy. Low volume, quiet landings", deload: "4 × 1 min on / 1 min easy" },
 ];
 
-const TUE_COND: CondOption[] = [
-  { name: "Easy bike", full: "6 min, Zone 2. No intervals; the run is the work", deload: "4 min, Zone 2" },
-  { name: "Incline treadmill walk", full: "6 min at 8–10% grade, Zone 2", deload: "4 min at 8–10% grade, Zone 2" },
-  { name: "Elliptical", full: "6 min, Zone 2. Smooth and easy", deload: "4 min, Zone 2" },
-  { name: "Easy row", full: "6 min, Zone 2. Long smooth strokes", deload: "4 min, Zone 2" },
-];
-
 const WED_COND: CondOption[] = [
   { name: "Sled push (light) or bike intervals", full: "30 sec on / 90 sec off × 6, easy effort", deload: "30 sec on / 90 sec off × 3" },
   { name: "Rower intervals", full: "30 sec on / 90 sec off × 6, smooth power", deload: "30 sec on / 90 sec off × 3" },
   { name: "Kettlebell swing EMOM", full: "8 min: 8 light swings at the top of each minute", deload: "4 min: 8 light swings each minute" },
   { name: "Bike sprints", full: "15 sec hard / 75 sec easy × 6", deload: "15 sec hard / 75 sec easy × 3" },
-];
-
-const THU_COND: CondOption[] = [
-  { name: "Bike or rower", full: "30 sec moderate / 90 sec easy × 5 (8 min)", deload: "30 sec moderate / 90 sec easy × 3" },
-  { name: "Ski-erg intervals", full: "30 sec moderate / 90 sec easy × 5", deload: "30 sec moderate / 90 sec easy × 3" },
-  { name: "Assault bike", full: "20 sec moderate / 100 sec easy × 5", deload: "20 sec moderate / 100 sec easy × 3" },
-  { name: "Incline treadmill walk", full: "8 min at 10–12% grade, steady brisk pace", deload: "5 min at 10–12% grade, steady" },
 ];
 
 const FRI_COND: CondOption[] = [
@@ -1371,9 +1375,20 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
   // one block up at a time instead of running Build rounds from day
   // one. Before the scaling, Weeks 1–3 ran the taper dose (64 sets,
   // ~89%) while the phase copy promised 50/70/80%.
-  const roundsA = deload ? 2 : rebuild ? (week === 1 ? 2 : 3) : build || peak ? 4 : 3;
-  const roundsB = deload ? 2 : rebuild ? (week === 3 ? 3 : 2) : 3;
-  const roundsC = deload ? 1 : rebuild ? 1 : 2;
+  // Test week (week blockLength-2): the 10K test lands Tuesday, so the
+  // week's legs run light — deload-style rounds, no conditioning
+  // finisher — so the test measures fitness, not fatigue. A taper that
+  // only cuts ~11% is not a taper (recreational 10K taper guidance is
+  // ~20–40%): taper weeks drop Block B to 2 rounds and Block C to 1.
+  // Deload weeks drop Block C and the conditioning finisher entirely:
+  // a deload must not add work — Block C first appears in Week 4 and
+  // the run-day finisher first appears in Week 4, so both used to make
+  // deload weeks *bigger* than the weeks they were meant to recover
+  // from. They are filtered out below, after the plans are built.
+  const testWeek = week === blockLength - 2;
+  const roundsA = deload || testWeek ? 2 : rebuild ? (week === 1 ? 2 : 3) : build || peak ? 4 : 3;
+  const roundsB = deload ? 2 : taper ? 2 : rebuild ? (week === 3 ? 3 : 2) : 3;
+  const roundsC = deload ? 0 : taper ? 1 : rebuild ? 1 : 2;
   // Anchor load rule: reps plus an RPE target, so the load is prescribed
   // rather than guessed (%1RM and RPE/RIR perform about equally, and
   // both beat reps-only). Deload keeps the Rebuild rep target and load;
@@ -1523,13 +1538,13 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
       stretchBlock("mon", 0, week),
     ],
   };
-  mon.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(mon.blocks, 0) : mon.blocks, 0, week, rebuild));
+  mon.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(mon.blocks, 0) : mon.blocks, 0, week, rebuild, blockLength));
 
   const tue: DayPlan = {
     dayIndex: 1,
     short: "Tue",
     title: "Cardio: Easy Long Run",
-    focus: "Aerobic base · this becomes the long run · ~90 min total",
+    focus: "Aerobic base · this becomes the long run · ~45 min total",
     blocks: [
       runMobilityBlock(week),
       {
@@ -1553,9 +1568,10 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
         ],
       },
       finishBlock("tue", coreItems("tue", TUE_CORE, week), FINISH_NOTE_RUN),
-      // No conditioning finisher after the runs in Rebuild (Weeks 1–3):
-      // the run is the session. It returns with Build in Week 4.
-      ...(rebuild ? [] : [condBlock("tue", TUE_COND, week, deload, condNote)]),
+      // No conditioning finisher after a run, any week: the run is the
+      // session. A finisher after a long or quality run adds fatigue
+      // where the run already did the work, and in Build it made the
+      // run days longer than the strength days for no training reason.
       stretchBlock("tue", 1, week),
     ],
   };
@@ -1721,7 +1737,7 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
       stretchBlock("wed", 2, week),
     ],
   };
-  wed.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(wed.blocks, 2) : wed.blocks, 2, week, rebuild));
+  wed.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(wed.blocks, 2) : wed.blocks, 2, week, rebuild, blockLength));
 
   const thuEasy = thuRun.name.startsWith("Easy");
   const thuTempo = thuRun.name.startsWith("Tempo");
@@ -1731,13 +1747,13 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
     title: thuEasy ? "Cardio: Easy Run" : thuTempo ? "Cardio: Tempo Run" : "Cardio: VO2 Run",
     focus: thuEasy
       ? week === blockLength - 2
-        ? "Test week. Keep it easy · ~90 min total"
+        ? "Test week. Keep it easy · ~40 min total"
         : week <= 3
-          ? "Base building + strides · ~90 min total"
-          : "Deload / taper. Keep it easy · ~90 min total"
+          ? "Base building + strides · ~40 min total"
+          : "Deload / taper. Keep it easy · ~40 min total"
       : thuTempo
-        ? "Threshold work, the other half of 10K speed · ~90 min total"
-        : "VO2 max work · ~90 min total",
+        ? "Threshold work, the other half of 10K speed · ~45 min total"
+        : "VO2 max work · ~45 min total",
     blocks: [
       runMobilityBlock(week),
       {
@@ -1758,9 +1774,7 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
         ],
       },
       finishBlock("thu", coreItems("thu", THU_CORE, week), FINISH_NOTE_RUN),
-      // Same Rebuild rule as Tuesday: no conditioning finisher in
-      // Weeks 1–3. Returns in Week 4.
-      ...(rebuild ? [] : [condBlock("thu", THU_COND, week, deload, condNote)]),
+      // Same as Tuesday: no conditioning finisher after a run, any week.
       stretchBlock("thu", 3, week),
     ],
   };
@@ -1921,9 +1935,57 @@ function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): 
       stretchBlock("fri", 4, week),
     ],
   };
-  fri.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(fri.blocks, 4) : fri.blocks, 4, week, rebuild));
+  fri.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(fri.blocks, 4) : fri.blocks, 4, week, rebuild, blockLength));
 
-  return [mon, tue, wed, thu, fri];
+  // Deload / test-week / taper shaping, applied after the plans are
+  // built so the same rule covers both versions (v2 reworks the
+  // finisher blocks, not these). Deload and test week drop the
+  // conditioning finisher everywhere (a deload must not add work;
+  // test week must not tire the legs before Tuesday). Taper drops it
+  // too. Block C is already 0 rounds in deload via roundsC; the
+  // filter below also removes any Block C that survived (e.g. from
+  // a personalised routine) in deload weeks.
+  const plans = [mon, tue, wed, thu, fri];
+  for (const plan of plans) {
+    if (deload || testWeek || taper) {
+      plan.blocks = plan.blocks.filter((b) => !b.id.endsWith("-cond"));
+    }
+    if (deload) {
+      plan.blocks = plan.blocks.filter((b) => !b.id.endsWith("-c"));
+    }
+    plan.why = dayWhy(plan.dayIndex, week, cycle, blockLength);
+  }
+  return plans;
+}
+
+// One plain-language line per day: the phase this week, and what the
+// day is for. Shown at the top of the day sheet. The phase sentence
+// is shared so the week reads as one plan, not five unrelated days.
+function dayWhy(dayIndex: number, week: number, cycle: number, blockLength: BlockLength): string {
+  const deload = isDeloadWeek(week, blockLength);
+  const testWeek = week === blockLength - 2;
+  const taper = week >= blockLength - 1;
+  const rebuild = cycle <= 1 && week <= 3;
+  const phase = deload
+    ? "Deload week: same moves, fewer rounds, so fatigue clears and the next block lands fresh."
+    : testWeek
+      ? "Test week: Tuesday is the 10K checkpoint, so the legs stay light and the test is honest."
+      : taper
+        ? "Taper: volume drops so you reach the end of the block fresh, not flat."
+        : rebuild
+          ? "Rebuild: coming back after a break, so the dose climbs a little each week instead of all at once."
+          : "Build: the working weeks — the main lift progresses and the assistance fills the gaps.";
+  const day =
+    dayIndex === 0
+      ? "Bench is the anchor; rows, face pulls and the arm finisher balance the pressing."
+      : dayIndex === 1
+        ? "The long run builds the aerobic base the 10K needs — slow, conversational, longer by half a mile at a time."
+        : dayIndex === 2
+          ? "Front squat is the anchor; single-leg work and grip carry over to descents, skiing and climbing."
+          : dayIndex === 3
+            ? "Quality running — tempo or VO2 — the speed half of a 10K, kept separate from the long run."
+            : "Deadlift is the anchor; the hinge, Nordic and calf work build the braking strength for descents and ski turns.";
+  return `${phase} ${day}`;
 }
 
 // ---------- Version 2: the research design ----------

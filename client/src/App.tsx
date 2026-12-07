@@ -46,6 +46,26 @@ import {
   type Routine,
 } from "./profile";
 import { OnboardingChat } from "./onboarding";
+import {
+  FITNESS_TESTS,
+  LIFE_KINDS,
+  READINESS_LABELS,
+  formatTestValue,
+  nextBlockAdvice,
+  parseTestValue,
+  planLifeAdjustment,
+  readinessAdjustment,
+  stallAdvice,
+  suggestNext,
+  testDeltaPct,
+  testDue,
+  testUnit,
+  estimate1Rm,
+  type FitnessTestKind,
+  type LifeKind,
+  type LifePlan,
+  type Readiness,
+} from "./coaching";
 
 // Hard rule (user direction, 2026-12-03): a superset block never
 // renders more than MAX_SUPERSET_ROWS rows — head items + slots + tail
@@ -502,9 +522,16 @@ interface SlotCardProps {
     setsData: SetEntry[];
     note: string;
   }) => void;
+  // Coaching: the next-session suggestion for this exercise
+  // (double progression from the last logged sets + RPE), and the
+  // RPE logged for this exercise in this session, if any.
+  suggestion?: string | null;
+  suggestionStalled?: boolean;
+  rpe?: number | null;
+  onSaveRpe?: (rpe: number) => void;
 }
 
-function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave }: SlotCardProps) {
+function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave, suggestion, suggestionStalled, rpe, onSaveRpe }: SlotCardProps) {
   const [name, setName] = useState(log?.name ?? slot.name);
   const [prescription, setPrescription] = useState(() => {
     if (log?.swappedFrom) {
@@ -595,6 +622,17 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
           )}
           {swappedFrom && (
             <p className="mt-0.5 text-xs text-[var(--dim)]">Instead of {slot.name}</p>
+          )}
+          {suggestion && (
+            <p className="mt-1.5 rounded-xl bg-[var(--surface-alt)] px-3 py-2 text-xs leading-relaxed text-[var(--text)]">
+              <span className="font-bold">Next time: </span>
+              {suggestion}
+              {suggestionStalled && (
+                <span className="mt-1 block font-semibold text-[var(--accent-dim)]">
+                  No progress for 3 sessions — take a back-off week on this lift, then swap the variation for 2–3 weeks.
+                </span>
+              )}
+            </p>
           )}
           {(lastTime || prevBest !== undefined) && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -753,6 +791,30 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
           </div>
         ))}
       </div>
+
+      {onSaveRpe && !isRun && doneCount > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-[var(--dim)]">How hard was it? RPE</span>
+          {[6, 7, 8, 9, 10].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => onSaveRpe(v)}
+              aria-pressed={rpe === v}
+              className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
+                rpe === v
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+              }`}
+            >
+              {v}
+            </button>
+          ))}
+          <span className="text-[11px] text-[var(--dim)]">
+            {rpe ? `Logged RPE ${rpe}. ` : ""}7 or less at the top reps is what earns more weight next time.
+          </span>
+        </div>
+      )}
 
       <label className="sr-only" htmlFor={`${slot.id}-note`}>
         Note for {name}
@@ -1375,6 +1437,8 @@ function AdhocSection({ dateKey, items }: { dateKey: string; items: Adhoc[] }) {
 
 // ---------- day sheet ----------
 
+type CoachingState = ApiResponse<typeof api, "getCoachingState">;
+
 interface DaySheetProps {
   dateKey: string;
   pos: Pos;
@@ -1388,9 +1452,10 @@ interface DaySheetProps {
   // default; plannedPerWeek is the person's training-day count.
   profile?: Profile | null;
   plannedPerWeek?: number;
+  coaching?: CoachingState | null;
 }
 
-function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, startDate, profile = null, plannedPerWeek = 5 }: DaySheetProps) {
+function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, startDate, profile = null, plannedPerWeek = 5, coaching = null }: DaySheetProps) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
 
@@ -1438,6 +1503,82 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
       }),
     onSuccess: invalidate,
   });
+
+  // Coaching: readiness for today, and RPE per exercise. Both feed
+  // the next-session suggestions (see client/src/coaching.ts).
+  const invalidateCoaching = () =>
+    queryClient.invalidateQueries({ queryKey: ["coaching"] });
+  const saveReadiness = useMutation({
+    mutationFn: async (readiness: Readiness) =>
+      await api.saveReadiness({ date: dateKey, readiness, note: "" }),
+    onSuccess: invalidateCoaching,
+  });
+  const saveRpe = useMutation({
+    mutationFn: async (p: { slotId: string; exerciseName: string; rpe: number }) =>
+      await api.saveExerciseRpe({
+        date: dateKey,
+        week: pos.week,
+        cycle: pos.cycle,
+        dayIndex: pos.dayIndex,
+        title: plan?.title ?? "Workout",
+        ...p,
+      }),
+    onSuccess: invalidateCoaching,
+  });
+  const todayReadiness: Readiness | null =
+    coaching?.readiness.find((r) => r.date === dateKey)?.readiness ?? null;
+  const readinessNote = todayReadiness
+    ? readinessAdjustment(todayReadiness).note
+    : null;
+
+  // Next-session suggestion for one slot: double progression from
+  // the most recent logged sets for that slot, the RPE logged for
+  // that exercise, and today's readiness.
+  function suggestionFor(slot: Slot): { text: string; stalled: boolean } | null {
+    if (slot.kind === "run") return null;
+    const prior = [...sessions]
+      .filter((s) => s.date < dateKey)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const lastLog = prior
+      .map((s) => s.logs.find((l) => l.slotId === slot.id))
+      .find(Boolean);
+    if (!lastLog) return null;
+    const lastRpe =
+      coaching?.rpe
+        .filter((r) => r.exerciseName === (lastLog.name ?? slot.name))
+        .sort((a, b) => b.date.localeCompare(a.date))[0]?.rpe ?? null;
+    const estimates = prior
+      .slice(0, 3)
+      .map((s) => {
+        const l = s.logs.find((x) => x.slotId === slot.id);
+        const done = (l?.setsData ?? []).filter((x) => x.d);
+        const best = done.reduce(
+          (m, x) => {
+            const e = estimate1Rm(parseFloat(x.w), parseFloat(x.r));
+            return e > m ? e : m;
+          },
+          0,
+        );
+        return best;
+      })
+      .filter((n) => n > 0)
+      .reverse();
+    const s = suggestNext({
+      exerciseName: lastLog.name ?? slot.name,
+      prescription: slot.prescription,
+      lastSets: lastLog.setsData,
+      lastRpe,
+      readiness: todayReadiness,
+      recentEstimates: estimates,
+    });
+    const bits: string[] = [];
+    if (s.targetWeight !== null) bits.push(`${s.targetWeight} lb`);
+    if (s.targetReps !== null) bits.push(`${s.targetReps} reps`);
+    return {
+      text: `${bits.length > 0 ? `Aim ${bits.join(" × ")} — ` : ""}${s.reason}`,
+      stalled: s.stalled,
+    };
+  }
 
   const [notes, setNotes] = useState(session?.notes ?? "");
   useEffect(() => {
@@ -1754,6 +1895,46 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
         </p>
       )}
 
+      {plan?.why && (
+        <p className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
+          <span className="font-bold">Why today: </span>
+          {plan.why}
+        </p>
+      )}
+
+      {hasSuperset && (
+        <div className="mb-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-sm">
+          <p className="text-xs font-bold tracking-widest text-[var(--dim)] uppercase">
+            How are you today?
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(["fresh", "okay", "wrecked"] as Readiness[]).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => saveReadiness.mutate(r)}
+                aria-pressed={todayReadiness === r}
+                className={`rounded-full px-3 py-2 text-sm font-bold ${
+                  todayReadiness === r
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                }`}
+              >
+                {READINESS_LABELS[r]}
+              </button>
+            ))}
+          </div>
+          {readinessNote && (
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{readinessNote}</p>
+          )}
+          {!todayReadiness && (
+            <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+              One tap, before you start. It shapes today's suggested loads — a trainer would ask the same question.
+            </p>
+          )}
+        </div>
+      )}
+
       {profile &&
         !profile.legacy &&
         profile.issues.some((i) => i !== "none") && (
@@ -1929,18 +2110,36 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
                     <p className="pt-2 text-sm text-[var(--dim)]">{block.headNote}</p>
                   )}
                   {rows.head.map((item) => renderCheckItem(item))}
-                  {rows.slots.map((slot) => (
-                    <SlotCard
-                      key={`${dateKey}-${mode}-${slot.id}`}
-                      slot={slot}
-                      rounds={block.rounds}
-                      log={session?.logs.find((l) => l.slotId === slot.id)}
-                      lastTime={lastTimeFor(slot.id)}
-                      prevBests={prevReturnBests}
-                      allTimeBests={prevAllTimeBests}
-                      onSave={(p) => saveLog.mutate(p)}
-                    />
-                  ))}
+                  {rows.slots.map((slot) => {
+                    const sug = suggestionFor(slot);
+                    const rpeForSlot =
+                      coaching?.rpe
+                        .filter((r) => r.slotId === slot.id)
+                        .sort((a, b) => b.date.localeCompare(a.date))[0]?.rpe ?? null;
+                    return (
+                      <SlotCard
+                        key={`${dateKey}-${mode}-${slot.id}`}
+                        slot={slot}
+                        rounds={block.rounds}
+                        log={session?.logs.find((l) => l.slotId === slot.id)}
+                        lastTime={lastTimeFor(slot.id)}
+                        prevBests={prevReturnBests}
+                        allTimeBests={prevAllTimeBests}
+                        onSave={(p) => saveLog.mutate(p)}
+                        suggestion={sug?.text ?? null}
+                        suggestionStalled={sug?.stalled ?? false}
+                        rpe={rpeForSlot}
+                        onSaveRpe={(rpe) =>
+                          saveRpe.mutate({
+                            slotId: slot.id,
+                            exerciseName:
+                              session?.logs.find((l) => l.slotId === slot.id)?.name ?? slot.name,
+                            rpe,
+                          })
+                        }
+                      />
+                    );
+                  })}
                   {rows.tails.map((item) => renderCheckItem(item))}
                 </>
               );
@@ -5013,13 +5212,448 @@ function ProgramZoomView({
   );
 }
 
+// ---------- coach ----------
+// Trainer view: what to lift next (auto-progression + RPE), what to
+// do when life happens, and how the tests are moving. The numbers
+// here are always recomputed from the person's own logged sessions,
+// RPE, and tests — never invented, and the rule behind each
+// suggestion is shown in plain words (see client/src/coaching.ts).
+
+function CoachView({
+  sessions,
+  coaching,
+  startDate,
+  blockLength,
+  profile,
+}: {
+  sessions: Session[];
+  coaching: CoachingState | null;
+  startDate: string;
+  blockLength: BlockLength;
+  profile: Profile | null;
+}) {
+  const queryClient = useQueryClient();
+  const invalidateCoaching = () =>
+    queryClient.invalidateQueries({ queryKey: ["coaching"] });
+  const invalidateState = () =>
+    queryClient.invalidateQueries({ queryKey: ["state"] });
+
+  // --- next loads: one suggestion per exercise, most recent first ---
+  const progressions = useMemo(() => {
+    // Prescriptions come from the program template (slot IDs are
+    // stable across weeks), so the suggestion can apply double
+    // progression against the real rep range instead of guessing.
+    const cycle = positionFor(todayKey(), startDate, blockLength).cycle;
+    const prescriptionBySlot = new Map<string, string>();
+    for (let w = 1; w <= blockLength; w++) {
+      for (const p of getWeekPlan(w, cycle, blockLength, 2)) {
+        for (const b of p.blocks) {
+          if (b.kind !== "superset") continue;
+          for (const s of b.slots) {
+            if (!prescriptionBySlot.has(s.id)) prescriptionBySlot.set(s.id, s.prescription);
+          }
+        }
+      }
+    }
+    const byName = new Map<string, { date: string; log: Log }[]>();
+    for (const s of [...sessions].sort((a, b) => b.date.localeCompare(a.date))) {
+      for (const l of s.logs) {
+        const arr = byName.get(l.name) ?? [];
+        arr.push({ date: s.date, log: l });
+        byName.set(l.name, arr);
+      }
+    }
+    const out: {
+      name: string;
+      suggestion: string;
+      stalled: boolean;
+      lastDate: string;
+    }[] = [];
+    for (const [name, entries] of byName) {
+      const latest = entries[0];
+      if (!latest) continue;
+      const lastRpe =
+        coaching?.rpe
+          .filter((r) => r.exerciseName === name)
+          .sort((a, b) => b.date.localeCompare(a.date))[0]?.rpe ?? null;
+      const estimates = entries
+        .slice(0, 3)
+        .map(({ log }) => {
+          const done = log.setsData.filter((x) => x.d);
+          return done.reduce(
+            (m, x) => Math.max(m, estimate1Rm(parseFloat(x.w), parseFloat(x.r))),
+            0,
+          );
+        })
+        .filter((n) => n > 0)
+        .reverse();
+      const s = suggestNext({
+        exerciseName: name,
+        prescription: prescriptionBySlot.get(latest.log.slotId) ?? "",
+        lastSets: latest.log.setsData,
+        lastRpe,
+        recentEstimates: estimates,
+      });
+      out.push({
+        name,
+        suggestion: s.reason,
+        stalled: s.stalled,
+        lastDate: latest.date,
+      });
+    }
+    return out.slice(0, 8);
+  }, [sessions, coaching]);
+
+  // --- fitness tests ---
+  const [testKind, setTestKind] = useState<FitnessTestKind>("bench-5rm");
+  const [testValue, setTestValue] = useState("");
+  const [testError, setTestError] = useState<string | null>(null);
+  const saveTest = useMutation({
+    mutationFn: async () => {
+      const value = parseTestValue(testKind, testValue);
+      if (value === null) throw new Error("That value does not parse — 5K as minutes:seconds, the rest as a number.");
+      return await api.saveFitnessTest({
+        date: todayKey(),
+        kind: testKind,
+        value,
+        unit: testUnit(testKind),
+        note: "",
+      });
+    },
+    onSuccess: () => {
+      setTestValue("");
+      setTestError(null);
+      invalidateCoaching();
+    },
+    onError: (e) => setTestError(e instanceof Error ? e.message : "Could not save the test."),
+  });
+  const testsByKind = useMemo(() => {
+    const map = new Map<string, NonNullable<CoachingState>["tests"]>();
+    for (const t of coaching?.tests ?? []) {
+      const arr = map.get(t.kind) ?? [];
+      arr.push(t);
+      map.set(t.kind, arr);
+    }
+    return map;
+  }, [coaching]);
+
+  // --- life-happens ---
+  const [lifeKind, setLifeKind] = useState<LifeKind>("missed");
+  const [missedTitle, setMissedTitle] = useState("");
+  const [lifeReason, setLifeReason] = useState("");
+  const [savedPlanId, setSavedPlanId] = useState<number | null>(null);
+  const todayPos = positionFor(todayKey(), startDate, blockLength);
+  const weekPlans = useMemo(
+    () => getWeekPlan(todayPos.week, todayPos.cycle, blockLength, 2),
+    [todayPos.week, todayPos.cycle, blockLength],
+  );
+  const weekStart = weekStartOf(parseKey(todayKey()));
+  const weekSessions = weekPlans.map((p) => ({
+    date: toKey(addDays(weekStart, p.dayIndex + 1)),
+    title: p.title,
+  }));
+  const restDates = useMemo(() => {
+    // schedule[weekday] is the dayIndex template for that weekday
+    // (Sunday first); 5 and 6 are the rest-day markers.
+    const schedule = profile?.schedule ?? LEGACY_SCHEDULE;
+    const dates: string[] = [];
+    for (let wd = 0; wd < 7; wd++) {
+      if ((schedule[wd] ?? 5) >= 5) dates.push(toKey(addDays(weekStart, wd)));
+    }
+    return dates;
+  }, [profile, weekStart]);
+  const completedTitles = sessions
+    .filter((s) => s.status === "completed" && parseKey(s.date) >= weekStart)
+    .map((s) => s.title);
+  const missedSession = weekSessions.find((s) => s.title === missedTitle);
+  const lifePlan: LifePlan | null = useMemo(() => {
+    if (lifeKind === "missed" && !missedSession) return null;
+    return planLifeAdjustment({
+      kind: lifeKind,
+      weekSessions,
+      restDates,
+      completedTitles,
+      missedDate: missedSession?.date,
+      missedTitle: missedSession?.title,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lifeKind, missedSession, weekSessions, restDates, completedTitles]);
+  const savePlan = useMutation({
+    mutationFn: async (plan: LifePlan) =>
+      await api.createWeekAdjustment({
+        weekStart: toKey(weekStart),
+        kind: lifeKind,
+        reason: lifeReason.trim(),
+        planJson: JSON.stringify(plan),
+      }),
+    onSuccess: (r) => {
+      setSavedPlanId(r.id);
+      invalidateCoaching();
+    },
+  });
+  const applySwap = useMutation({
+    mutationFn: async (sw: { fromDate: string; toDate: string; sessionTitle: string }) =>
+      await api.swapDays({
+        dateA: sw.fromDate,
+        dateB: sw.toDate,
+        titleA: sw.sessionTitle,
+        titleB: "Rest",
+      }),
+    onSuccess: () => {
+      invalidateState();
+      invalidateCoaching();
+    },
+  });
+  const dismissAdjustment = useMutation({
+    mutationFn: async (id: number) =>
+      await api.updateWeekAdjustment({ id, status: "dismissed" }),
+    onSuccess: invalidateCoaching,
+  });
+  const activeAdjustments = (coaching?.adjustments ?? []).filter(
+    (a) => a.status === "active",
+  );
+
+  return (
+    <div>
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">What to lift next</h2>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+          Double progression: add weight only when you hit the top of the rep range with a
+          couple of reps left (RPE 7 or less). Otherwise hold the load and add a rep.
+          The rule behind each suggestion is shown — nothing here is a black box.
+        </p>
+        {progressions.length === 0 ? (
+          <p className="mt-3 text-sm text-[var(--dim)]">
+            Log a session first — suggestions appear after your first logged sets, with an RPE.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {progressions.map((p) => (
+              <li key={p.name} className="border-b border-[var(--border)] pb-3 last:border-b-0 last:pb-0">
+                <p className="text-sm font-semibold text-[var(--text)]">
+                  {p.name}{" "}
+                  <span className="font-normal text-[var(--dim)]">· last logged {fmtShort(p.lastDate)}</span>
+                </p>
+                <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">{p.suggestion}</p>
+                {p.stalled && (
+                  <p className="mt-1 text-sm font-semibold text-[var(--accent-dim)]">{stallAdvice(p.name)}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">Life happens</h2>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+          One revised week, not a redesign. Pick what happened and the plan below is the
+          whole adjustment — no manual day-swapping needed.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {LIFE_KINDS.map((k) => (
+            <button
+              key={k.kind}
+              type="button"
+              onClick={() => {
+                setLifeKind(k.kind);
+                setSavedPlanId(null);
+              }}
+              aria-pressed={lifeKind === k.kind}
+              className={`rounded-full px-3 py-2 text-sm font-bold ${
+                lifeKind === k.kind
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+              }`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <label className="mt-3 block text-xs font-bold tracking-wide text-[var(--dim)] uppercase" htmlFor="coach-reason">
+          What happened? (optional)
+          <input
+            id="coach-reason"
+            value={lifeReason}
+            onChange={(e) => setLifeReason(e.target.value)}
+            placeholder="e.g. flew home late, fever since Tuesday"
+            className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm font-semibold text-[var(--text)] normal-case"
+          />
+        </label>
+        {lifeKind === "missed" && (
+          <label className="mt-3 block text-xs font-bold tracking-wide text-[var(--dim)] uppercase" htmlFor="coach-missed">
+            Which session did you miss?
+            <select
+              id="coach-missed"
+              value={missedTitle}
+              onChange={(e) => setMissedTitle(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm font-semibold text-[var(--text)] normal-case"
+            >
+              <option value="">Pick a session…</option>
+              {weekSessions.map((s) => (
+                <option key={s.date} value={s.title}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {lifePlan && (
+          <div className="mt-3 rounded-xl bg-[var(--surface-alt)] px-3 py-3">
+            <p className="font-display text-base font-bold text-[var(--text)]">{lifePlan.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{lifePlan.summary}</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-[var(--text)]">
+              {lifePlan.actions.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
+              Revised week: about {lifePlan.volumePct}% of a normal week. {lifePlan.nextWeek}
+            </p>
+            {lifePlan.swaps.map((sw) => (
+              <button
+                key={`${sw.fromDate}-${sw.toDate}`}
+                type="button"
+                onClick={() => applySwap.mutate(sw)}
+                className="mt-2 rounded-full bg-[var(--accent)] px-3 py-2 text-sm font-bold text-[var(--accent-ink)]"
+              >
+                Move {sw.sessionTitle} to {fmtShort(sw.toDate)}
+              </button>
+            ))}
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => savePlan.mutate(lifePlan)}
+                className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)]"
+              >
+                {savedPlanId ? "Plan saved" : "Save this plan for the week"}
+              </button>
+            </div>
+          </div>
+        )}
+        {activeAdjustments.length > 0 && (
+          <div className="mt-3">
+            <p className="text-xs font-bold tracking-widest text-[var(--dim)] uppercase">Active plans this block</p>
+            {activeAdjustments.map((a) => {
+              let title = a.kind;
+              try {
+                title = (JSON.parse(a.planJson) as { title?: string }).title ?? a.kind;
+              } catch {
+                title = a.kind;
+              }
+              return (
+                <div key={a.id} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-alt)] px-3 py-2">
+                  <p className="text-sm font-semibold text-[var(--text)]">
+                    {title} <span className="font-normal text-[var(--dim)]">· week of {fmtShort(a.weekStart)}</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => dismissAdjustment.mutate(a.id)}
+                    className="shrink-0 px-2 py-1 text-sm font-bold text-[var(--dim)]"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">Tests — baseline, then re-test</h2>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+          Log each test once to set your baseline, then re-test every 4–6 weeks. The change
+          against baseline — not the absolute number — sets the next block.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="text-xs font-bold tracking-wide text-[var(--dim)] uppercase" htmlFor="coach-test-kind">
+            Test
+            <select
+              id="coach-test-kind"
+              value={testKind}
+              onChange={(e) => setTestKind(e.target.value as FitnessTestKind)}
+              className="mt-1 block rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm font-semibold text-[var(--text)] normal-case"
+            >
+              {FITNESS_TESTS.map((t) => (
+                <option key={t.kind} value={t.kind}>
+                  {t.label} ({t.unit})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-bold tracking-wide text-[var(--dim)] uppercase" htmlFor="coach-test-value">
+            Result
+            <input
+              id="coach-test-value"
+              value={testValue}
+              onChange={(e) => setTestValue(e.target.value)}
+              placeholder={testKind === "run-5k" ? "24:30" : "e.g. 135"}
+              inputMode="decimal"
+              className="mt-1 block w-28 rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm tabular-nums text-[var(--text)] normal-case"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => saveTest.mutate()}
+            className="rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--accent-ink)]"
+          >
+            Log test
+          </button>
+        </div>
+        {testError && (
+          <p className="mt-2 text-sm font-semibold text-[var(--danger)]" role="alert">{testError}</p>
+        )}
+        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+          {FITNESS_TESTS.find((t) => t.kind === testKind)?.how}
+        </p>
+        {FITNESS_TESTS.map((t) => {
+          const rows = testsByKind.get(t.kind) ?? [];
+          if (rows.length === 0) return null;
+          const baseline = rows[0]!;
+          const latest = rows[rows.length - 1]!;
+          const delta = rows.length > 1 ? testDeltaPct(t.kind, baseline.value, latest.value) : null;
+          const due = testDue(latest.date, todayKey());
+          return (
+            <div key={t.kind} className="mt-3 border-t border-[var(--border)] pt-3">
+              <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm font-semibold text-[var(--text)]">
+                <span>{t.label}</span>
+                <span className="tabular-nums">
+                  {formatTestValue(t.kind, latest.value)} {t.unit}
+                  {delta !== null && (
+                    <span className="ml-2 text-[var(--dim)]">
+                      {delta >= 0 ? "+" : ""}{delta}% vs baseline ({formatTestValue(t.kind, baseline.value)})
+                    </span>
+                  )}
+                </span>
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--dim)]">
+                {nextBlockAdvice(t.kind, baseline.value, latest.value)}
+                {due ? " Re-test due — it has been over 5 weeks." : ""}
+              </p>
+            </div>
+          );
+        })}
+        {[...testsByKind.keys()].length === 0 && (
+          <p className="mt-3 text-sm text-[var(--dim)]">No tests logged yet. Start with one — the 5K or a main-lift 5RM.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 // ---------- app ----------
 
-type Tab = "train" | "history" | "program";
+type Tab = "train" | "history" | "program" | "coach";
 type Zoom = "day" | "week" | "program";
 
 export function App() {
   const state = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
+  const coachingQuery = useQuery({
+    queryKey: ["coaching"],
+    queryFn: () => api.getCoachingState({}),
+  });
+  const coaching = coachingQuery.data ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("train");
   const [setupOpen, setSetupOpen] = useState(false);
@@ -5453,6 +6087,7 @@ export function App() {
                   ["train", "Train"],
                   ["history", "History"],
                   ["program", "Program"],
+                  ["coach", "Coach"],
                 ] as [Tab, string][]
               ).map(([t, label]) => (
                 <button
@@ -5564,6 +6199,7 @@ export function App() {
                     startDate={startDate}
                     profile={profile}
                     plannedPerWeek={plannedPerWeek}
+                    coaching={coaching}
                   />
                 </div>
                 <p
@@ -5643,6 +6279,15 @@ export function App() {
               </>
             )}
 
+            {tab === "coach" && (
+              <CoachView
+                sessions={sessions}
+                coaching={coaching}
+                startDate={startDate}
+                blockLength={blockLength}
+                profile={profile}
+              />
+            )}
             {tab === "history" && <HistoryView sessions={sessions} adhoc={adhoc} startDate={startDate} />}
             {tab === "program" && (
               <ProgramView
