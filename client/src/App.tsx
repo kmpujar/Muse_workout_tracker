@@ -795,7 +795,7 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
       {onSaveRpe && !isRun && doneCount > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-bold text-[var(--dim)]">How hard was it? RPE</span>
-          {[6, 7, 8, 9, 10].map((v) => (
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
             <button
               key={v}
               type="button"
@@ -5572,7 +5572,15 @@ function CoachView({
             <select
               id="coach-test-kind"
               value={testKind}
-              onChange={(e) => setTestKind(e.target.value as FitnessTestKind)}
+              onChange={(e) => {
+                // A result is only valid for the kind it was typed
+                // under (e.g. a 5K "28:30" is not a Bench 5RM), so
+                // changing kind clears the field and any error and
+                // re-validates from empty for the new kind.
+                setTestKind(e.target.value as FitnessTestKind);
+                setTestValue("");
+                setTestError(null);
+              }}
               className="mt-1 block rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm font-semibold text-[var(--text)] normal-case"
             >
               {FITNESS_TESTS.map((t) => (
@@ -5587,7 +5595,10 @@ function CoachView({
             <input
               id="coach-test-value"
               value={testValue}
-              onChange={(e) => setTestValue(e.target.value)}
+              onChange={(e) => {
+                setTestValue(e.target.value);
+                if (testError) setTestError(null);
+              }}
               placeholder={testKind === "run-5k" ? "24:30" : "e.g. 135"}
               inputMode="decimal"
               className="mt-1 block w-28 rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-sm tabular-nums text-[var(--text)] normal-case"
