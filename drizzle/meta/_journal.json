@@ -29,6 +29,27 @@
       "when": 1796571833012,
       "tag": "0004_adhoc_exercises",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796603743729,
+      "tag": "0005_sun_sat_week_dec_6_press_day_swap",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796605413119,
+      "tag": "0006_exercise_catalog_and_block_length",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796608509868,
+      "tag": "0007_program_version",
+      "breakpoints": true
     }
   ]
 }

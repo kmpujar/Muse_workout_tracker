@@ -1,8 +1,15 @@
 // The training program, exactly as agreed in the goal conversation:
 // 3 strength days (Mon/Wed/Fri) + 2 cardio days (Tue/Thu), conditioning and
 // core on all 5 days, knee-strength work for skiing folded into each
-// strength day's finisher, inside a repeating 12-week cycle (Rebuild 1-3,
-// Build 4-8, Peak 9-12).
+// strength day's finisher, inside repeating goal blocks. A block is
+// 12, 16, or 20 weeks depending on the goal; it is not a finish line.
+// The program continues block after block, unbounded: the first block
+// opens with Rebuild (Weeks 1-3, the rebound after a break), later
+// blocks open with Base at full volume, and every block ends with a
+// peak/test window and a taper into the next block. Ski readiness is
+// the short-term goal of the first block (it is already ski season);
+// the 10K test and climbing strength are longer-term goals that sit
+// later in the block and carry into the blocks after it.
 //
 // One barbell anchor per strength day, and each anchor owns its day:
 // Monday is press day (barbell bench press), Wednesday is squat day
@@ -71,6 +78,18 @@
 // volume ramp after the break, and deloads every 4–8 weeks that cut
 // volume ~40–60% while keeping loads. The sourced principles are in
 // SCIENCE_BASIS below and rendered in the Program tab.
+//
+// Program versions (2026-12-06, user direction: "Keep it all
+// versioned. So we can easily go back if necessary"): Version 1 is
+// the day design below exactly as it stood before the comprehensive
+// full-body research was applied. Version 2 layers the research
+// design on top of it (see applyResearchV2): the per-day arm
+// finisher, side delts, standing calf raise, wrist extensors, grip
+// hold, tempo squat, and ski-first timing rules. The selected
+// version is stored server-side; switching never touches logged
+// sessions, set logs, check rows, swaps, or adhoc entries. Existing
+// slot and check IDs keep their meaning in both versions; Version 2
+// only adds new IDs for genuinely new slots.
 //
 // Block-size fix, 2026-12-03 (user direction): one plyo drill per block,
 // never a stack — the drill rotates by week and Monday/Friday never
@@ -142,31 +161,111 @@ export interface Phase {
   guidance: string;
 }
 
-export function phaseForWeek(week: number): Phase {
+export type BlockLength = 12 | 16 | 20;
+
+export type ProgramVersion = 1 | 2;
+
+export const PROGRAM_VERSIONS: {
+  version: ProgramVersion;
+  label: string;
+  detail: string;
+}[] = [
+  {
+    version: 2,
+    label: "Version 2 · Research design",
+    detail:
+      "Arm finisher every strength day, side delts, calves, wrist extensors, tempo squat, and ski-first timing. This is the current design.",
+  },
+  {
+    version: 1,
+    label: "Version 1 · Previous design",
+    detail:
+      "The day design before the research was applied: one direct arm slot per strength day. Kept whole, so you can go back any time.",
+  },
+];
+
+export function phaseForWeek(
+  week: number,
+  cycle = 1,
+  blockLength: BlockLength = 12,
+): Phase {
   if (week <= 3)
+    return cycle <= 1
+      ? {
+          name: "Rebuild",
+          weeks: "Weeks 1–3",
+          guidance:
+            "Back from a break, and ski season is already here. Rounds step up each week: about half of full volume in Week 1, two-thirds in Week 2, four-fifths in Week 3. Anchors at RPE 6–7, 2–3 reps in the tank. Two knee moves a day, no conditioning after the runs, plyo on Friday only for two weeks. The sheet opens on the Short version. Ski readiness comes first: leg strength, single-leg control, and tendon holds build while the volume is still low. No heavy legs within 48 hours before skiing, or 72 hours after a multi-day trip. Week 4 is a deload.",
+        }
+      : {
+          name: "Base",
+          weeks: "Weeks 1–3",
+          guidance:
+            "A new block, not a restart. Full volume from Week 1, anchors at RPE 7–8, heavier than last block where the reps allow. The long run starts from the base you kept, not from zero. Week 4 is a deload.",
+        };
+  if (week >= blockLength - 3)
     return {
-      name: "Rebuild",
-      weeks: "Weeks 1–3",
-      guidance:
-        "Back from a break. Rounds step up each week: about half of full volume in Week 1, two-thirds in Week 2, four-fifths in Week 3. Anchors at RPE 6–7, 2–3 reps in the tank. Two knee moves a day, no conditioning after the runs, plyo on Friday only for two weeks. The sheet opens on the Short version. Week 4 is a deload.",
-    };
-  if (week <= 8)
-    return {
-      name: "Build",
-      weeks: "Weeks 4–8",
-      guidance:
-        "Block A goes to 4 sets. Main lifts: 5–8 reps. Top the range with a rep to spare, add weight next time (2.5 kg upper, 5 kg lower). VO2 work on Thursdays. Weeks 4 and 8 are deloads: half the volume, same loads.",
+      name: "Peak & Test",
+      weeks: `Weeks ${blockLength - 3}–${blockLength}`,
+      guidance: `The goal window of the block. Strength holds at Build volume with heavier anchor reps (RPE 8). The 10K test is Week ${blockLength - 2} (Tuesday); Thursday of test week is easy. Weeks ${blockLength - 1}–${blockLength} taper: less volume, same intensity. Week ${blockLength} is a transition into the next block, not a finish line.`,
     };
   return {
-    name: "Peak to 10K",
-    weeks: "Weeks 9–12",
+    name: "Build",
+    weeks: `Weeks 4–${blockLength - 4}`,
     guidance:
-      "The 10K test is Week 10 (Tuesday). Strength holds at Build volume through the test, with heavier anchor reps (RPE 8). Thursday of test week is easy. Weeks 11–12 taper: less volume, same intensity.",
-    };
+      "Block A goes to 4 sets. Main lifts: 5–8 reps. Top the range with a rep to spare, add weight next time (2.5 kg upper, 5 kg lower). VO2 work on Thursdays. Every fourth week is a deload: half the volume, same loads. Ski strength stays in every week; the 10K build and climbing pull/grip work progress behind it. Ski weeks: leg volume about half of Build, intensity held, no heavy legs within 48 hours before skiing or 72 hours after a multi-day trip. Arms can still progress.",
+  };
 }
 
-export function isDeloadWeek(week: number): boolean {
-  return week === 4 || week === 8;
+export function isDeloadWeek(week: number, blockLength: BlockLength = 12): boolean {
+  return week % 4 === 0 && week <= blockLength - 4;
+}
+
+export interface GoalMilestone {
+  when: string;
+  title: string;
+  detail: string;
+}
+
+// Goal order (user direction, 2026-12-06): ski readiness is the
+// short-term goal, because it is already ski season. The 10K and
+// climbing strength are longer-term: they progress through the block
+// and are tested late in it, then carry into the next block. A block
+// can run 12, 16, or 20 weeks; the milestones move with the length,
+// and the program itself has no end date.
+export function goalMilestones(blockLength: BlockLength): GoalMilestone[] {
+  return [
+    {
+      when: "Weeks 1–4 · now",
+      title: "Ski readiness first",
+      detail:
+        "Short-term goal. Single-leg strength, descent control, adductors, calves, and tendon holds every strength day, at Rebuild volume so ski days still feel good. Heavy ski weeks: leg volume about half of Build, intensity held, 2 strength days, runs easy. No heavy legs within 48 hours before skiing, or 72 hours after a multi-day trip.",
+    },
+    {
+      when: "Week 4",
+      title: "First check: ski legs",
+      detail:
+        "Deload week. Step-downs, split squats, and calf holds should feel steadier than Week 1, and a ski day should not wreck the next two days.",
+    },
+    {
+      when: `Weeks 5–${blockLength - 4}`,
+      title: "Build: 10K base and climbing strength",
+      detail:
+        "Longer-term goals, progressing behind ski work. Long run builds about half a mile at a time, Thursday alternates tempo and VO2, pull-ups and dead hangs build climbing pull and grip.",
+    },
+    {
+      when: `Week ${blockLength - 2}`,
+      title: "10K test",
+      detail:
+        "Tuesday of test week is the 10K. It is a checkpoint inside the ongoing program, not the end of it. The time sets the next block's run target.",
+    },
+    {
+      when: `Weeks ${blockLength - 1}–${blockLength}`,
+      title: "Taper, then the next block",
+      detail:
+        "Less volume, same intensity. Then the next 12, 16, or 20-week block starts at Base volume with heavier loads. Climbing strength keeps building there; hangboard work stays easy and only alongside regular climbing.",
+    },
+  ];
 }
 
 // Long-run build: about half a mile at a time, never a big jump, with
@@ -177,20 +276,63 @@ export function isDeloadWeek(week: number): boolean {
 // The guardrail that holds up is small absolute steps and no spikes.
 const TUE_MILES = [2, 2.5, 3, 2.5, 3.5, 4, 4.5, 3.5, 5, 6.2, 4.5, 5];
 
-const THU_RUN: Record<number, { name: string; prescription: string; note?: string }> = {
-  1: { name: "Easy Run + Strides", prescription: "20–25 min easy, then 4 × 20-sec strides", note: "All conversational pace." },
-  2: { name: "Easy Run + Strides", prescription: "20–25 min easy, then 4 × 20-sec strides", note: "All conversational pace." },
-  3: { name: "Easy Run + Strides + Hill Sprints", prescription: "25 min easy, then 4 × 20-sec strides, then 4 × 8-sec hill sprints with a full walk back down", note: "Hill sprints start Week 3. Short and steep, full recovery. Stop if the reps slow down." },
-  4: { name: "Easy Run + Strides", prescription: "25 min easy, then 4 × 20-sec strides", note: "Deload week. No VO2 work. Easy only, so the strength deload actually deloads." },
-  5: { name: "Tempo Run", prescription: "20 min at comfortably hard threshold pace", note: "Quality weeks alternate VO2 intervals and tempo. A 10K is raced at about 90% of VO2max, so threshold work matters as much as intervals." },
-  6: { name: "VO2 Intervals", prescription: "5 × 800 m at ~5K pace / 2 min easy jog" },
-  7: { name: "VO2 Intervals", prescription: "4 × 4 min hard / 2 min easy jog" },
-  8: { name: "Easy Run + Strides", prescription: "25 min easy, then 4 × 20-sec strides", note: "Deload week. No VO2 work." },
-  9: { name: "Tempo Run", prescription: "25 min at comfortably hard threshold pace", note: "Threshold week. Steady and controlled, no surging." },
-  10: { name: "Easy Run + Strides", prescription: "20 min easy, then 4 × 20-sec strides", note: "10K test week. Tuesday was the test. This stays easy: no hard session in test week." },
-  11: { name: "Easy Run + Strides", prescription: "20 min easy, then 4 × 20-sec strides", note: "Taper. Keep it light." },
-  12: { name: "Easy Shakeout Run", prescription: "30 min easy, then 4 × 20-sec strides", note: "Ski-ready. Easy aerobic work only." },
-};
+// Long-run distance for any block length and any block number. The
+// first 12-week block keeps its exact build above. Longer blocks keep
+// building about half a mile at a time with deload cutbacks until the
+// 10K test in Week blockLength-2; later blocks start from the base
+// already built (4 miles) instead of resetting to 2.
+function tueMilesFor(week: number, cycle: number, blockLength: BlockLength): number {
+  if (cycle <= 1 && blockLength === 12) return TUE_MILES[week - 1] ?? 3;
+  const testWeek = blockLength - 2;
+  if (week === testWeek) return 6.2;
+  if (week > testWeek) return week === blockLength ? 5 : 4.5;
+  const start = cycle <= 1 ? 2 : 4;
+  let base = start;
+  let miles = start;
+  for (let w = 2; w <= week; w++) {
+    if (isDeloadWeek(w, blockLength)) {
+      miles = Math.max(start, base - 1);
+    } else {
+      base = Math.min(6, base + 0.5);
+      miles = base;
+    }
+  }
+  return Math.round(miles * 10) / 10;
+}
+
+interface ThuRun {
+  name: string;
+  prescription: string;
+  note?: string;
+}
+
+// Thursday quality work for any block length: easy with strides while
+// the base builds, hill sprints in Week 3, then tempo and VO2 work
+// alternating, easy in deload, test, and taper weeks.
+function thuRunFor(week: number, blockLength: BlockLength): ThuRun {
+  const testWeek = blockLength - 2;
+  if (week === blockLength)
+    return { name: "Easy Shakeout Run", prescription: "30 min easy, then 4 × 20-sec strides", note: "Ski-ready. Easy aerobic work only. The next block starts next week." };
+  if (week === testWeek)
+    return { name: "Easy Run + Strides", prescription: "20 min easy, then 4 × 20-sec strides", note: "10K test week. Tuesday was the test. This stays easy: no hard session in test week." };
+  if (week > testWeek)
+    return { name: "Easy Run + Strides", prescription: "20 min easy, then 4 × 20-sec strides", note: "Taper. Keep it light." };
+  if (isDeloadWeek(week, blockLength))
+    return { name: "Easy Run + Strides", prescription: "25 min easy, then 4 × 20-sec strides", note: "Deload week. No VO2 work. Easy only, so the strength deload actually deloads." };
+  if (week <= 2)
+    return { name: "Easy Run + Strides", prescription: "20–25 min easy, then 4 × 20-sec strides", note: "All conversational pace." };
+  if (week === 3)
+    return { name: "Easy Run + Strides + Hill Sprints", prescription: "25 min easy, then 4 × 20-sec strides, then 4 × 8-sec hill sprints with a full walk back down", note: "Hill sprints start Week 3. Short and steep, full recovery. Stop if the reps slow down." };
+  // Quality weeks from Week 5: tempo, VO2, VO2, tempo, ... A 10K is
+  // raced at about 90% of VO2max, so threshold work matters as much
+  // as intervals.
+  const qualityIndex = [5, 6, 7, 9, 10, 11, 13, 14, 15, 17].filter((w) => w < week && !isDeloadWeek(w, blockLength)).length;
+  if (qualityIndex % 3 === 0)
+    return { name: "Tempo Run", prescription: week >= 9 ? "25 min at comfortably hard threshold pace" : "20 min at comfortably hard threshold pace", note: "Quality weeks alternate VO2 intervals and tempo. A 10K is raced at about 90% of VO2max, so threshold work matters as much as intervals." };
+  return qualityIndex % 3 === 1
+    ? { name: "VO2 Intervals", prescription: "5 × 800 m at ~5K pace / 2 min easy jog" }
+    : { name: "VO2 Intervals", prescription: "4 × 4 min hard / 2 min easy jog" };
+}
 
 const RUN_ALTS: Alternative[] = [
   { name: "Treadmill Run", prescription: "Same duration / distance, flat" },
@@ -254,7 +396,7 @@ const WED_DESCENT_SLOT: Slot = {
   ],
 };
 
-function kneeItems(dayIndex: number, week: number): Slot[] {
+function kneeItems(dayIndex: number, week: number, rebuild = week <= 3): Slot[] {
   // Trimmed to the essentials so the day fits ~90 minutes: ankle mobility and
   // tibialis work live in the warm-ups, Wednesday's Block B, and the rest-day
   // sheet instead of repeating here. They sit in their own labelled block
@@ -310,7 +452,7 @@ function kneeItems(dayIndex: number, week: number): Slot[] {
     ...pool.filter((i) => !drop.has(i.id)),
     ...(bonusWithAlts ? [bonusWithAlts] : []),
   ];
-  if (week <= 3) {
+  if (rebuild) {
     // Rebuild: two knee items a day, not five. The day's first strength
     // item plus the rotating bonus hold (the tendon/balance piece).
     // The knee work is scaled, not dropped; the full set returns in
@@ -343,11 +485,18 @@ const PLYO_CMJ: Slot = { id: "plyo-cmj", name: "Countermovement jump", prescript
 const PLYO_BOUND: Slot = { id: "plyo-bound", name: "Lateral bound", prescription: "3 × 5 / side" };
 
 function plyoExtra(week: number): Slot {
-  return week % 3 === 0
-    ? { id: "plyo-ski", name: "Ski hops", prescription: "3 × 20 sec", note: "Feet together, side to side over a line. Quick off the ground, landings quiet. The rhythm of linked ski turns." }
-    : week % 3 === 2
-      ? { id: "plyo-hop", name: "Single-leg hop to stick", prescription: "3 × 5 / side" }
-      : { id: "plyo-medball", name: "Med-Ball Chest Pass", prescription: "3 × 6", note: "Throw hard into a wall, catch, reset." };
+  // Rotates by which build week reaches the extra slot, so all three
+  // drills actually occur inside a block. The old week % 3 pick made
+  // ski hops unreachable: the weeks that selected the extra slot
+  // never lined up with the weeks that selected ski hops.
+  const extras: Slot[] = [
+    { id: "plyo-ski", name: "Ski hops", prescription: "3 × 20 sec", note: "Feet together, side to side over a line. Quick off the ground, landings quiet. The rhythm of linked ski turns." },
+    { id: "plyo-hop", name: "Single-leg hop to stick", prescription: "3 × 5 / side" },
+    { id: "plyo-medball", name: "Med-Ball Chest Pass", prescription: "3 × 6", note: "Throw hard into a wall, catch, reset." },
+  ];
+  const picked = extras[Math.floor((week - 1) / 5) % extras.length];
+  if (picked === undefined) throw new Error("Plyo extra pool is empty");
+  return picked;
 }
 
 function pickOne(pool: Slot[], week: number): Slot {
@@ -357,15 +506,16 @@ function pickOne(pool: Slot[], week: number): Slot {
 }
 
 // Friday's drill.
-function plyoSet(week: number): PlyoSet {
-  if (week <= 3 || isDeloadWeek(week))
+function plyoSet(week: number, blockLength: BlockLength = 12, cycle = 1): PlyoSet {
+  const lowDose = (cycle <= 1 && week <= 3) || isDeloadWeek(week, blockLength) || week >= blockLength - 3;
+  if (lowDose)
     return {
-      note: isDeloadWeek(week)
+      note: isDeloadWeek(week, blockLength)
         ? "Plyo first, one drill. Landing quality only."
         : "Plyo first, one drill. Landings quiet.",
       items: [pickOne([PLYO_POGO, PLYO_STICK, PLYO_STEPOFF], week)],
     };
-  if (week <= 8)
+  if (week < blockLength - 3)
     return {
       note: "Plyo first, one drill. No depth jumps. Landings quiet.",
       items: [pickOne([PLYO_POGO, PLYO_BOX, PLYO_CMJ, PLYO_BOUND, plyoExtra(week)], week)],
@@ -382,13 +532,14 @@ function plyoSet(week: number): PlyoSet {
 // drill in the same week. Rebuild exception (2026-12-02 scaling):
 // Weeks 1–2 are Friday-only — getWeekPlan does not include this drill
 // until Week 3.
-function monPlyoSet(week: number): PlyoSet {
-  if (week <= 3 || isDeloadWeek(week))
+function monPlyoSet(week: number, blockLength: BlockLength = 12, cycle = 1): PlyoSet {
+  const lowDose = (cycle <= 1 && week <= 3) || isDeloadWeek(week, blockLength) || week >= blockLength - 3;
+  if (lowDose)
     return {
       note: "Plyo first, one drill. Second plyo day, small dose.",
       items: [pickOne([PLYO_STEPOFF, PLYO_POGO, PLYO_STICK], week)],
     };
-  if (week <= 8)
+  if (week < blockLength - 3)
     return {
       note: "Plyo first, one drill. Fresh only: stop when landings get loud.",
       items: [pickOne([PLYO_BOUND, plyoExtra(week), PLYO_POGO, PLYO_BOX, PLYO_CMJ], week)],
@@ -424,59 +575,79 @@ function rot<T>(pool: readonly T[], week: number): T {
   return item;
 }
 
-const MON_MOB: SimpleItem[][] = [
+// Warm-up stretches (user spec, 2026-12-06): the warm-up is dynamic
+// stretches aimed at the muscle groups worked that day, staple lift
+// first; static stretches are the cool-down at the end (see
+// DAY_STRETCHES). Press Day warms chest/shoulders/triceps for the
+// bench, Squat Day quads/glutes/hips for the front/Zercher squat,
+// Deadlift Day hamstrings/glutes/back for the conventional deadlift,
+// run days calves/hip flexors/quads. Extra mobility is fine, but
+// every variant covers the staple's muscles.
+const PRESS_WARMUP: SimpleItem[][] = [
   [
-    { name: "Knee-over-toe ankle rocks", prescription: "2 × 8 / side" },
-    { name: "90/90 hip switches", prescription: "2 × 6 / side" },
-    { name: "World's greatest stretch", prescription: "2 × 4 / side" },
+    { name: "Lying Y stretch", prescription: "2 × 6 slow reaches", note: "Chest and shoulder opener for pressing." },
+    { name: "Arm swings", prescription: "2 × 10", note: "Dynamic chest opener — swing across, then open wide." },
+    { name: "Scap push-ups", prescription: "2 × 10" },
+    { name: "Shoulder CARs", prescription: "2 × 4 / side" },
+    { name: "Overhead triceps stretch", prescription: "20 sec / side" },
   ],
   [
-    { name: "Wall ankle mobilization", prescription: "2 × 10 / side" },
-    { name: "Hip airplane (supported)", prescription: "2 × 5 / side" },
-    { name: "Cossack squat rocks", prescription: "2 × 6 / side" },
-    { name: "Edging rocks", prescription: "2 × 10", note: "Ski mobility. Roll your weight to the inside and outside edges of your feet, knees following." },
-  ],
-  [
-    { name: "Single-leg balance reach", prescription: "2 × 6 / side" },
-    { name: "90/90 lift-offs", prescription: "2 × 6 / side" },
-    { name: "Goblet squat pry", prescription: "2 × 5" },
-  ],
-];
-
-const WED_MOB: SimpleItem[][] = [
-  [
-    { name: "Book openers", prescription: "2 × 6 / side" },
+    { name: "Lying Y stretch", prescription: "2 × 6 slow reaches", note: "Chest and shoulder opener for pressing." },
+    { name: "Arm swings", prescription: "2 × 10", note: "Dynamic chest opener — swing across, then open wide." },
     { name: "Wall slides", prescription: "2 × 8" },
-    { name: "90/90 hip switches", prescription: "2 × 6 / side" },
+    { name: "Book openers", prescription: "2 × 6 / side" },
   ],
   [
+    { name: "Lying Y stretch", prescription: "2 × 6 slow reaches", note: "Chest and shoulder opener for pressing." },
+    { name: "Arm swings", prescription: "2 × 10", note: "Dynamic chest opener — swing across, then open wide." },
     { name: "Quadruped thoracic rotations", prescription: "2 × 8 / side" },
     { name: "Scap push-ups", prescription: "2 × 10" },
-    { name: "Wrist rocks & circles", prescription: "2 × 10", note: "Climbing prep. Wrists take load too." },
-  ],
-  [
-    { name: "Foam-roll thoracic extensions", prescription: "2 × 8" },
-    { name: "Dead hang", prescription: "2 × 20 sec", note: "Shoulders and grip. Climbing insurance." },
-    { name: "Shoulder CARs", prescription: "2 × 4 / side" },
-    { name: "Ski-stance ankle rocks", prescription: "2 × 8", note: "Ski mobility. In a quarter-squat stance, drive the knees forward and side to side over the toes. Boot-flex range." },
   ],
 ];
 
-const FRI_MOB: SimpleItem[][] = [
+const SQUAT_WARMUP: SimpleItem[][] = [
+  [
+    { name: "90/90 hip switches", prescription: "2 × 6 / side" },
+    { name: "Goblet squat pry", prescription: "2 × 5" },
+    { name: "Knee-over-toe ankle rocks", prescription: "2 × 8 / side" },
+  ],
+  [
+    { name: "World's greatest stretch", prescription: "2 × 4 / side" },
+    { name: "Cossack squat rocks", prescription: "2 × 6 / side" },
+    { name: "Hip airplane (supported)", prescription: "2 × 5 / side" },
+    { name: "Knee-over-toe ankle rocks", prescription: "2 × 8 / side" },
+    { name: "Leg swings front-to-back", prescription: "1 × 10 / side" },
+  ],
+  [
+    { name: "Deep squat hold", prescription: "2 × 30 sec" },
+    { name: "90/90 lift-offs", prescription: "2 × 6 / side" },
+    { name: "Single-leg balance reach", prescription: "2 × 6 / side" },
+    { name: "Knee-over-toe ankle rocks", prescription: "2 × 8 / side" },
+    { name: "Leg swings front-to-back", prescription: "1 × 10 / side" },
+  ],
+];
+
+const DEADLIFT_WARMUP: SimpleItem[][] = [
   [
     { name: "World's greatest stretch", prescription: "2 × 4 / side" },
     { name: "Squat-to-stand", prescription: "2 × 6" },
-    { name: "Thoracic windmill", prescription: "2 × 5 / side" },
-  ],
-  [
     { name: "Inchworm to plank", prescription: "2 × 5" },
-    { name: "90/90 hip switches", prescription: "2 × 6 / side" },
-    { name: "Half-kneeling windmill", prescription: "2 × 5 / side" },
+    { name: "Leg swings front-to-back", prescription: "1 × 10 / side" },
+    { name: "Cat-cow", prescription: "2 × 8" },
   ],
   [
+    { name: "Elephant walk", prescription: "1 × 8 / side" },
+    { name: "90/90 hip switches", prescription: "2 × 6 / side" },
+    { name: "Thoracic windmill", prescription: "2 × 5 / side" },
+    { name: "Leg swings front-to-back", prescription: "1 × 10 / side" },
+    { name: "Cat-cow", prescription: "2 × 8" },
+  ],
+  [
+    { name: "Squat-to-stand", prescription: "2 × 6" },
+    { name: "Half-kneeling windmill", prescription: "2 × 5 / side" },
     { name: "Bear crawl", prescription: "2 × 10 m" },
-    { name: "Cossack squat rocks", prescription: "2 × 6 / side" },
-    { name: "Book openers", prescription: "2 × 6 / side" },
+    { name: "Leg swings front-to-back", prescription: "1 × 10 / side" },
+    { name: "Cat-cow", prescription: "2 × 8" },
   ],
 ];
 
@@ -488,61 +659,18 @@ const RUN_MOB: SimpleItem[][] = [
     { name: "Walking lunge with rotation", prescription: "1 × 6 / side" },
   ],
   [
+    { name: "Leg swings front-to-back", prescription: "1 × 12 / side" },
     { name: "Gate openers / closers", prescription: "1 × 8 / side" },
     { name: "High knees (easy)", prescription: "2 × 15 m" },
     { name: "Butt kicks", prescription: "2 × 15 m" },
     { name: "Slow calf raises", prescription: "1 × 12" },
   ],
   [
-    { name: "Lateral shuffles", prescription: "2 × 15 m" },
+    { name: "Leg swings front-to-back", prescription: "1 × 12 / side" },
+    { name: "Walking lunge with rotation", prescription: "1 × 6 / side" },
     { name: "Single-leg balance reach", prescription: "1 × 6 / side" },
     { name: "Deep squat hold", prescription: "1 × 30 sec" },
     { name: "Light pogo hops", prescription: "1 × 10" },
-  ],
-];
-
-const POST_RUN_MOB: SimpleItem[][] = [
-  [
-    { name: "Couch stretch", prescription: "2 × 40 sec / side" },
-    { name: "Pigeon stretch", prescription: "2 × 40 sec / side" },
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side", note: "Comfortable pull only, back flat." },
-    { name: "Cat-cow", prescription: "2 × 8", note: "Gentle back mobility. Move slowly, pain-free range." },
-  ],
-  [
-    { name: "Half-kneeling hip flexor stretch", prescription: "2 × 40 sec / side" },
-    { name: "Figure-4 stretch", prescription: "2 × 40 sec / side" },
-    { name: "Elephant walk", prescription: "2 × 8 / side", note: "Hamstring mobility through a hinge pattern." },
-    { name: "Child's pose — side reach", prescription: "2 × 30 sec / side", note: "Gentle back and side-body mobility." },
-  ],
-  [
-    { name: "90/90 hold", prescription: "2 × 40 sec / side" },
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side", note: "Comfortable pull only, back flat." },
-    { name: "Seated forward fold", prescription: "2 × 40 sec", note: "Hinge from the hips with soft knees. Never force it." },
-    { name: "Prone press-up", prescription: "2 × 8", note: "Gentle back extension, comfortable range only." },
-  ],
-];
-
-// Hamstring flexibility + gentle lower-back mobility, every training day.
-// Rotates through 3 variants by week, but every variant covers both the
-// hamstrings and the back — this is a standing focus, not an occasional add-on.
-const HAMSTRING_BACK: SimpleItem[][] = [
-  [
-    { name: "Elephant walk", prescription: "2 × 8 / side" },
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Jefferson curl — light", prescription: "2 × 6, slow", note: "Bodyweight or very light only. Gentle spinal mobility. Skip it if it aggravates your back." },
-    { name: "Cat-cow", prescription: "2 × 8" },
-  ],
-  [
-    { name: "Standing forward fold", prescription: "2 × 40 sec" },
-    { name: "Half-kneeling hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Bodyweight good morning", prescription: "2 × 8", note: "Hip-hinge patterning. Flat back, hamstrings load, back stays neutral." },
-    { name: "Child's pose — side reach", prescription: "2 × 30 sec / side" },
-  ],
-  [
-    { name: "Wall hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Single-leg RDL reach (bodyweight)", prescription: "2 × 6 / side", note: "Mobility through strength. Hinge range with balance." },
-    { name: "Seated forward fold", prescription: "2 × 40 sec" },
-    { name: "Prone press-up", prescription: "2 × 8" },
   ],
 ];
 
@@ -553,28 +681,28 @@ const HAMSTRING_BACK: SimpleItem[][] = [
 // alternatives: Swap, never Skip.
 const HAM_ALTS: Record<string, Alternative[]> = {
   "Elephant walk": [
-    { name: "Standing forward fold", prescription: "2 × 40 sec" },
+    { name: "Standing forward fold", prescription: "30–40 sec" },
     { name: "Bodyweight good morning", prescription: "2 × 8" },
   ],
   "Strap hamstring stretch": [
-    { name: "Wall hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Seated forward fold", prescription: "2 × 40 sec" },
+    { name: "Wall hamstring stretch", prescription: "30–40 sec / side" },
+    { name: "Seated forward fold", prescription: "30–40 sec" },
   ],
   "Jefferson curl — light": [
     { name: "Cat-cow", prescription: "2 × 8" },
     { name: "Prone press-up", prescription: "2 × 8" },
   ],
   "Cat-cow": [
-    { name: "Child's pose — side reach", prescription: "2 × 30 sec / side" },
+    { name: "Child's pose — side reach", prescription: "30–40 sec / side" },
     { name: "Prone press-up", prescription: "2 × 8" },
   ],
   "Standing forward fold": [
     { name: "Elephant walk", prescription: "2 × 8 / side" },
-    { name: "Seated forward fold", prescription: "2 × 40 sec" },
+    { name: "Seated forward fold", prescription: "30–40 sec" },
   ],
   "Half-kneeling hamstring stretch": [
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Wall hamstring stretch", prescription: "2 × 40 sec / side" },
+    { name: "Strap hamstring stretch", prescription: "30–40 sec / side" },
+    { name: "Wall hamstring stretch", prescription: "30–40 sec / side" },
   ],
   "Bodyweight good morning": [
     { name: "Elephant walk", prescription: "2 × 8 / side" },
@@ -582,58 +710,83 @@ const HAM_ALTS: Record<string, Alternative[]> = {
   ],
   "Child's pose — side reach": [
     { name: "Cat-cow", prescription: "2 × 8" },
-    { name: "Seated forward fold", prescription: "2 × 40 sec" },
+    { name: "Seated forward fold", prescription: "30–40 sec" },
   ],
   "Wall hamstring stretch": [
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side" },
-    { name: "Half-kneeling hamstring stretch", prescription: "2 × 40 sec / side" },
+    { name: "Strap hamstring stretch", prescription: "30–40 sec / side" },
+    { name: "Half-kneeling hamstring stretch", prescription: "30–40 sec / side" },
   ],
   "Single-leg RDL reach (bodyweight)": [
     { name: "Bodyweight good morning", prescription: "2 × 8" },
     { name: "Elephant walk", prescription: "2 × 8 / side" },
   ],
   "Seated forward fold": [
-    { name: "Standing forward fold", prescription: "2 × 40 sec" },
-    { name: "Strap hamstring stretch", prescription: "2 × 40 sec / side" },
+    { name: "Standing forward fold", prescription: "30–40 sec" },
+    { name: "Strap hamstring stretch", prescription: "30–40 sec / side" },
   ],
   "Prone press-up": [
     { name: "Cat-cow", prescription: "2 × 8" },
-    { name: "Child's pose — side reach", prescription: "2 × 30 sec / side" },
+    { name: "Child's pose — side reach", prescription: "30–40 sec / side" },
   ],
 };
 
-function hamstringBackItems(week: number): Slot[] {
-  return rot(HAMSTRING_BACK, week).map((it, i) => {
-    const alts = HAM_ALTS[it.name];
-    return { id: `ham-back-${i + 1}`, ...it, ...(alts ? { alternatives: alts } : {}) };
-  });
+// Warm-up items carry swaps like every other exercise: alternatives
+// come from the same day's warm-up pool, so a swap stays targeted at
+// the same muscle groups.
+function warmupAlternatives(pool: SimpleItem[][], ownName: string) {
+  const unique = pool
+    .flat()
+    .filter((it, i, all) => all.findIndex((o) => o.name === it.name) === i);
+  const start = unique.findIndex((it) => it.name === ownName);
+  return [1, 2, 3]
+    .map((offset) => unique[(start + offset) % unique.length])
+    .filter((it): it is SimpleItem => !!it && it.name !== ownName)
+    .map((it) => ({ name: it.name, prescription: it.prescription }));
 }
 
 function mobilityBlock(dayIndex: number, week: number): ChecklistBlock {
-  const pools: Record<number, SimpleItem[][]> = { 0: MON_MOB, 2: WED_MOB, 4: FRI_MOB };
+  const pools: Record<number, SimpleItem[][]> = {
+    0: PRESS_WARMUP,
+    2: SQUAT_WARMUP,
+    4: DEADLIFT_WARMUP,
+  };
   const title =
     dayIndex === 0
-      ? "Mobility Warm-Up: Hips & Ankles"
+      ? "Warm-Up: Chest/Shoulders"
       : dayIndex === 2
-        ? "Mobility Warm-Up: Shoulders, Spine & Hips"
-        : "Mobility Warm-Up: Full-Body Flow";
+        ? "Warm-Up: Quads/Glutes"
+        : "Warm-Up: Hamstrings/Glutes";
+  const staple =
+    dayIndex === 0
+      ? "the bench — chest, shoulders and triceps"
+      : dayIndex === 2
+        ? "the squat — quads, glutes and hips"
+        : "the deadlift — hamstrings, glutes and back";
   return {
     id: "mobility",
     title,
     kind: "checklist",
-    note: "About 6 minutes. Mobility only.",
-    items: rot(pools[dayIndex] ?? MON_MOB, week).map((it, i) => ({ id: `mob-${i + 1}`, ...it })),
+    note: `About 5–6 minutes. Dynamic stretches to warm up ${staple}. Static holds wait for the cool-down.`,
+    items: rot(pools[dayIndex] ?? PRESS_WARMUP, week).map((it, i) => ({
+      id: `mob-${i + 1}`,
+      ...it,
+      alternatives: warmupAlternatives(pools[dayIndex] ?? PRESS_WARMUP, it.name),
+    })),
   };
 }
 
 function runMobilityBlock(week: number): ChecklistBlock {
   return {
     id: "mobility",
-    title: "Pre-Run Mobility",
+    title: "Pre-Run Warm-Up Stretches",
     kind: "checklist",
-    note: "About 5 minutes. Ends with a hamstring and balance primer.",
+    note: "About 5–6 minutes. Calves, hip flexors and quads first; ends with a hamstring and balance primer. Static holds wait for the cool-down.",
     items: [
-      ...rot(RUN_MOB, week).map((it, i) => ({ id: `mob-${i + 1}`, ...it })),
+      ...rot(RUN_MOB, week).map((it, i) => ({
+        id: `mob-${i + 1}`,
+        ...it,
+        alternatives: warmupAlternatives(RUN_MOB, it.name),
+      })),
       {
         id: "run-primer",
         name: "Single-Leg RDL Reach (Bodyweight)",
@@ -643,12 +796,6 @@ function runMobilityBlock(week: number): ChecklistBlock {
       },
     ],
   };
-}
-
-// Items only — they lead the run days' closing stretch block, while
-// you're warm, which is where the flexibility gains happen.
-function postRunItems(week: number): Slot[] {
-  return rot(POST_RUN_MOB, week).map((it, i) => ({ id: `postrun-${i + 1}`, ...it }));
 }
 
 type CorePair = [SimpleItem, SimpleItem];
@@ -693,14 +840,66 @@ function coreItems(prefix: string, pool: CorePair[], week: number): Slot[] {
   return rot(pool, week).map((it, i) => ({ id: `${prefix}-core-${i + 1}`, ...it }));
 }
 
-// The end of every training day's strength work is ONE flat block: core
-// only. The knee-strength moves sit in their own labelled block right
-// after Block A (see withKneeBlock), and the hamstring and back stretches
-// sit directly inside the closing stretch block. Same items, same stored
-// check IDs. Conditioning follows the finisher, and the post-workout
-// stretches close the session, last, done while warm.
-const FINISH_NOTE_STRENGTH = "Core only. About 5 minutes.";
+// The end of every training day's strength work is ONE flat block. On
+// strength days it carries the day's direct arm work plus core; on run
+// days, core only. The knee-strength moves sit in their own labelled
+// block right after Block A (see withKneeBlock), and the day-targeted
+// stretches sit directly inside the closing stretch block.
+// Conditioning follows the finisher, and the post-workout stretches
+// close the session, last, done while warm.
+const FINISH_NOTE_STRENGTH = "Arms and core. About 7 minutes.";
 const FINISH_NOTE_RUN = "Core only. About 5 minutes.";
+
+// Direct arm work (2026-12-06, user direction after a coverage check
+// found arms trained only secondarily): one small isolation slot per
+// strength day, so the full-body plan covers biceps, triceps, and
+// forearms directly, not just through pressing, pulling, and grip.
+// Press Day gets the biceps curl, Squat Day the reverse wrist curl
+// (forearm extensors; the Dead Hang in Wednesday Block C still
+// returns in Week 4 for grip), Deadlift Day the triceps pushdown.
+// It rides in the existing Finisher checklist rather than a superset
+// block: every superset block is already at the 4-row cap in Rebuild
+// (see consolidateRebuild), and the finisher keeps the arm work in
+// the Short version too. Dose follows the phase scaling: 2 sets in
+// Rebuild, deload, and taper weeks, 3 sets otherwise. New check IDs;
+// no existing slot or check ID moved, and no back, leg, or core work
+// was removed to make room.
+function armItem(dayIndex: number, week: number, blockLength: BlockLength = 12, cycle = 1): Slot {
+  const sets =
+    (cycle <= 1 && week <= 3) || isDeloadWeek(week, blockLength) || week >= blockLength - 1 ? 2 : 3;
+  if (dayIndex === 0)
+    return {
+      id: "mon-biceps-curl",
+      name: "Dumbbell Biceps Curl",
+      prescription: `${sets} × 10–12`,
+      note: "Direct biceps work. Elbows pinned at your sides, no swinging, lower slowly.",
+      alternatives: [
+        { name: "Hammer Curl", prescription: `${sets} × 10–12` },
+        { name: "Cable Curl", prescription: `${sets} × 10–12` },
+      ],
+    };
+  if (dayIndex === 2)
+    return {
+      id: "wed-reverse-wrist-curl",
+      name: "Reverse Wrist Curl",
+      prescription: `${sets} × 12–15, slow`,
+      note: "Direct forearm work for the wrist extensors, the side gripping neglects. Light and strict.",
+      alternatives: [
+        { name: "Wrist Curl", prescription: `${sets} × 12–15, slow` },
+        { name: "Finger Extensor Band", prescription: `${sets} × 15–20` },
+      ],
+    };
+  return {
+    id: "fri-triceps-pushdown",
+    name: "Cable Triceps Pushdown",
+    prescription: `${sets} × 10–12`,
+    note: "Direct triceps work. Elbows pinned at your sides, push to full extension, control the return.",
+    alternatives: [
+      { name: "Overhead Cable Triceps Extension", prescription: `${sets} × 10–12` },
+      { name: "Close-Grip Push-Up", prescription: `${sets} × 12` },
+    ],
+  };
+}
 
 function finishBlock(prefix: string, items: Slot[], note: string): ChecklistBlock {
   return {
@@ -760,8 +959,8 @@ function consolidateRebuild(blocks: Block[], dayIndex: number): Block[] {
 // unchanged; only their home on the sheet moves.
 const KNEE_BLOCK_PREFIX: Record<number, string> = { 0: "mon", 2: "wed", 4: "fri" };
 
-function withKneeBlock(blocks: Block[], dayIndex: number, week: number): Block[] {
-  const items = kneeItems(dayIndex, week);
+function withKneeBlock(blocks: Block[], dayIndex: number, week: number, rebuild = week <= 3): Block[] {
+  const items = kneeItems(dayIndex, week, rebuild);
   if (items.length === 0) return blocks;
   const kneeBlock: ChecklistBlock = {
     id: `${KNEE_BLOCK_PREFIX[dayIndex] ?? "day"}-knee`,
@@ -879,139 +1078,216 @@ function condBlock(
 // The block is built to not go stale — the user gets bored of static
 // content, so the SECTION moves even where the stretches themselves are
 // steady:
-// - the lead names what today actually trained (press / run / squat /
-//   deadlift), and the first stretch group targets that work;
-// - the day-specific stretches rotate through 3 weekly variants, and the
-//   hamstring & back set rotates as it always has;
+// - the lead names the day's staple lift, and the four stretches are
+//   aimed at that day's exercises, staple muscles first (see
+//   DAY_STRETCHES);
+// - the day-targeted stretches rotate through 3 weekly variants;
 // - a "why it matters" line rotates every session from the pool below,
 //   so the case for the block is never the same sentence twice in a row;
 // - every stretch carries swaps (Swap, never Skip), like the rest of the
 //   sheet.
-// Item IDs are unchanged from when these items lived in the finisher
-// (ham-back-*, postrun-*), so stored check rows still map; only the new
-// day-specific items get new IDs (stretch-*).
+// Item IDs stay stretch-* on strength days and postrun-* on run days,
+// so stored check rows still map by position.
 const STRETCH_WHY: string[] = [
   "Stretching pays when you're warm. Before lifting, long holds blunt power.",
   "Range you open now shows up tomorrow: squat depth, the hinge, descents.",
   "Five quiet minutes. Stiffness builds up across the week. This resets it.",
   "The session ends here, not at the last set. 30–40 seconds per hold is enough.",
   "Done last and warm, this is the cheapest flexibility work in the week.",
-  "Your hamstrings get loaded hard by every RDL and Nordic. These holds are the other half.",
+  "These target what you just trained, staple lift first — not a generic routine.",
 ];
 
 const STRETCH_LEAD: Record<number, string> = {
-  0: "Press day: chest and shoulders first.",
-  1: "Run day: legs and hips first.",
-  2: "Squat day: quads, hip flexors, glutes.",
-  3: "Run day: legs and hips first.",
-  4: "Deadlift day: glutes and back. Gentle, never forced.",
+  0: "Built around the bench: chest, triceps and shoulders first, then the lats from your rows.",
+  1: "Built around the run: quads and hip flexors, hamstrings, glutes and calves.",
+  2: "Built around the squat: quads and hip flexors first, then glutes, hamstrings and lats.",
+  3: "Built around the run: quads and hip flexors, hamstrings, glutes and calves.",
+  4: "Built around the deadlift: hamstrings and glutes first, then back and shoulders. Gentle, never forced.",
 };
 
-// Day-specific stretches: what today's work actually loaded, rotating
-// through 3 variants by week like the rest of the sheet.
+// Day-targeted stretches (user direction, 2026-12-06): each day's
+// selection is aimed at the exercises done that day, staple lift
+// first — bench (chest/triceps/shoulders, lats from rows) on Press
+// Day, the run (quads/hip flexors, hamstrings, glutes) on run days,
+// front/Zercher squat (quads/hip flexors, glutes, hamstrings from
+// the single-leg RDL, lats from pull-ups) on Squat Day, conventional
+// deadlift (hamstrings/glutes, back, shoulders from the press) on
+// Deadlift Day. Four stretches, one 30–40 sec hold per side each:
+// about 5 minutes total, inside this same closing block — no
+// separate section, and no generic hamstring set bolted onto days
+// that did not train them. Variants rotate weekly; the staple's
+// muscles lead every variant.
+const HOLD = "30–40 sec / side";
 const DAY_STRETCHES: Record<number, SimpleItem[][]> = {
   0: [
     [
-      { name: "Doorway chest stretch", prescription: "2 × 40 sec / side" },
-      { name: "Cross-body shoulder stretch", prescription: "2 × 30 sec / side" },
+      { name: "Doorway chest stretch", prescription: HOLD },
+      { name: "Overhead triceps stretch", prescription: HOLD },
+      { name: "Cross-body shoulder stretch", prescription: HOLD },
+      { name: "Child's pose — side reach", prescription: HOLD },
     ],
     [
-      { name: "Overhead triceps stretch", prescription: "2 × 30 sec / side" },
-      { name: "Cross-body shoulder stretch", prescription: "2 × 30 sec / side" },
-    ],
-    [
-      { name: "Doorway chest stretch", prescription: "2 × 40 sec / side" },
+      { name: "Doorway chest stretch", prescription: HOLD },
+      { name: "Cross-body shoulder stretch", prescription: HOLD },
       { name: "Thread the needle", prescription: "2 × 6 / side" },
+      { name: "Overhead triceps stretch", prescription: HOLD },
+    ],
+    [
+      { name: "Doorway chest stretch", prescription: HOLD },
+      { name: "Overhead triceps stretch", prescription: HOLD },
+      { name: "Book openers", prescription: "2 × 6 / side" },
+      { name: "Child's pose — side reach", prescription: HOLD },
+    ],
+  ],
+  1: [
+    [
+      { name: "Couch stretch", prescription: HOLD },
+      { name: "Strap hamstring stretch", prescription: HOLD },
+      { name: "Pigeon stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+    ],
+    [
+      { name: "Half-kneeling hip flexor stretch", prescription: HOLD },
+      { name: "Elephant walk", prescription: "2 × 8 / side" },
+      { name: "Figure-4 stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+    ],
+    [
+      { name: "Couch stretch", prescription: HOLD },
+      { name: "Wall hamstring stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+      { name: "Figure-4 stretch", prescription: HOLD },
     ],
   ],
   2: [
     [
-      { name: "Couch stretch", prescription: "2 × 40 sec / side" },
-      { name: "Figure-4 stretch", prescription: "2 × 40 sec / side" },
+      { name: "Couch stretch", prescription: HOLD },
+      { name: "Figure-4 stretch", prescription: HOLD },
+      { name: "Strap hamstring stretch", prescription: HOLD },
+      { name: "Child's pose — side reach", prescription: HOLD },
     ],
     [
-      { name: "Half-kneeling hip flexor stretch", prescription: "2 × 40 sec / side" },
-      { name: "Pigeon stretch", prescription: "2 × 40 sec / side" },
+      { name: "Half-kneeling hip flexor stretch", prescription: HOLD },
+      { name: "Pigeon stretch", prescription: HOLD },
+      { name: "Elephant walk", prescription: "2 × 8 / side" },
+      { name: "Cross-body shoulder stretch", prescription: HOLD },
     ],
     [
-      { name: "Couch stretch", prescription: "2 × 40 sec / side" },
-      { name: "90/90 hold", prescription: "2 × 40 sec / side" },
+      { name: "Couch stretch", prescription: HOLD },
+      { name: "90/90 hold", prescription: HOLD },
+      { name: "Wall hamstring stretch", prescription: HOLD },
+      { name: "Thread the needle", prescription: "2 × 6 / side" },
+    ],
+  ],
+  3: [
+    [
+      { name: "Half-kneeling hip flexor stretch", prescription: HOLD },
+      { name: "Strap hamstring stretch", prescription: HOLD },
+      { name: "Figure-4 stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+    ],
+    [
+      { name: "Couch stretch", prescription: HOLD },
+      { name: "Elephant walk", prescription: "2 × 8 / side" },
+      { name: "Pigeon stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+    ],
+    [
+      { name: "Half-kneeling hip flexor stretch", prescription: HOLD },
+      { name: "Wall hamstring stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
+      { name: "Figure-4 stretch", prescription: HOLD },
     ],
   ],
   4: [
     [
-      { name: "Figure-4 stretch", prescription: "2 × 40 sec / side" },
-      { name: "Seated spinal twist", prescription: "2 × 30 sec / side" },
+      { name: "Strap hamstring stretch", prescription: HOLD },
+      { name: "Figure-4 stretch", prescription: HOLD },
+      { name: "Child's pose — side reach", prescription: HOLD },
+      { name: "Cross-body shoulder stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
     ],
     [
-      { name: "Pigeon stretch", prescription: "2 × 40 sec / side" },
-      { name: "Supine spinal twist", prescription: "2 × 40 sec / side" },
+      { name: "Elephant walk", prescription: "2 × 8 / side" },
+      { name: "Pigeon stretch", prescription: HOLD },
+      { name: "Supine spinal twist", prescription: HOLD },
+      { name: "Overhead triceps stretch", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
     ],
     [
-      { name: "Figure-4 stretch", prescription: "2 × 40 sec / side" },
-      { name: "Child's pose — side reach", prescription: "2 × 30 sec / side" },
+      { name: "Wall hamstring stretch", prescription: HOLD },
+      { name: "90/90 hold", prescription: HOLD },
+      { name: "Seated spinal twist", prescription: HOLD },
+      { name: "Child's pose — side reach", prescription: HOLD },
+      { name: "Calf stretch — straight & bent knee", prescription: HOLD },
     ],
   ],
 };
 
 const STRETCH_ALTS: Record<string, Alternative[]> = {
   "Doorway chest stretch": [
-    { name: "Cross-body shoulder stretch", prescription: "2 × 30 sec / side" },
+    { name: "Cross-body shoulder stretch", prescription: HOLD },
     { name: "Thread the needle", prescription: "2 × 6 / side" },
   ],
   "Cross-body shoulder stretch": [
-    { name: "Doorway chest stretch", prescription: "2 × 40 sec / side" },
-    { name: "Overhead triceps stretch", prescription: "2 × 30 sec / side" },
+    { name: "Doorway chest stretch", prescription: HOLD },
+    { name: "Overhead triceps stretch", prescription: HOLD },
   ],
   "Overhead triceps stretch": [
-    { name: "Cross-body shoulder stretch", prescription: "2 × 30 sec / side" },
-    { name: "Doorway chest stretch", prescription: "2 × 40 sec / side" },
+    { name: "Cross-body shoulder stretch", prescription: HOLD },
+    { name: "Doorway chest stretch", prescription: HOLD },
   ],
   "Thread the needle": [
     { name: "Cat-cow", prescription: "2 × 8" },
     { name: "Book openers", prescription: "2 × 6 / side" },
   ],
-  "Couch stretch": [{ name: "Half-kneeling hip flexor stretch", prescription: "2 × 40 sec / side" }],
-  "Figure-4 stretch": [{ name: "Pigeon stretch", prescription: "2 × 40 sec / side" }],
-  "Pigeon stretch": [{ name: "Figure-4 stretch", prescription: "2 × 40 sec / side" }],
-  "Half-kneeling hip flexor stretch": [{ name: "Couch stretch", prescription: "2 × 40 sec / side" }],
+  "Book openers": [
+    { name: "Thread the needle", prescription: "2 × 6 / side" },
+    { name: "Cat-cow", prescription: "2 × 8" },
+  ],
+  "Couch stretch": [{ name: "Half-kneeling hip flexor stretch", prescription: HOLD }],
+  "Figure-4 stretch": [{ name: "Pigeon stretch", prescription: HOLD }],
+  "Pigeon stretch": [{ name: "Figure-4 stretch", prescription: HOLD }],
+  "Half-kneeling hip flexor stretch": [{ name: "Couch stretch", prescription: HOLD }],
   "90/90 hold": [
-    { name: "Pigeon stretch", prescription: "2 × 40 sec / side" },
-    { name: "Figure-4 stretch", prescription: "2 × 40 sec / side" },
+    { name: "Pigeon stretch", prescription: HOLD },
+    { name: "Figure-4 stretch", prescription: HOLD },
   ],
   "Seated spinal twist": [
-    { name: "Supine spinal twist", prescription: "2 × 40 sec / side" },
-    { name: "Child's pose — side reach", prescription: "2 × 30 sec / side" },
+    { name: "Supine spinal twist", prescription: HOLD },
+    { name: "Child's pose — side reach", prescription: HOLD },
   ],
   "Supine spinal twist": [
-    { name: "Seated spinal twist", prescription: "2 × 30 sec / side" },
+    { name: "Seated spinal twist", prescription: HOLD },
     { name: "Cat-cow", prescription: "2 × 8" },
+  ],
+  "Calf stretch — straight & bent knee": [
+    { name: "Soleus stretch", prescription: HOLD },
+    { name: "Standing calf stretch", prescription: HOLD },
   ],
 };
 
 function dayStretchItems(dayIndex: number, week: number): Slot[] {
   const pool = DAY_STRETCHES[dayIndex] ?? [];
+  const idPrefix = dayIndex === 1 || dayIndex === 3 ? "postrun" : "stretch";
   return rot(pool, week).map((it, i) => {
     const alts = STRETCH_ALTS[it.name] ?? HAM_ALTS[it.name];
-    return { id: `stretch-${i + 1}`, ...it, ...(alts ? { alternatives: alts } : {}) };
+    return { id: `${idPrefix}-${i + 1}`, ...it, ...(alts ? { alternatives: alts } : {}) };
   });
 }
 
 function stretchBlock(prefix: string, dayIndex: number, week: number): ChecklistBlock {
-  const isRunDay = dayIndex === 1 || dayIndex === 3;
-  // One flat list, no group labels: the day's stretches first, then the
-  // hamstring and back set, all directly in this closing block.
-  const items: Slot[] = isRunDay
-    ? [...postRunItems(week), ...hamstringBackItems(week)]
-    : [...dayStretchItems(dayIndex, week), ...hamstringBackItems(week)];
+  // One flat list, no group labels, no separate section: the day's
+  // four targeted stretches, staple muscles first, closing the session.
+  const items: Slot[] = dayStretchItems(dayIndex, week);
   const why =
     STRETCH_WHY[((week - 1) * 5 + dayIndex) % STRETCH_WHY.length] ?? STRETCH_WHY[0] ?? "";
   const lead = STRETCH_LEAD[dayIndex] ?? "";
   return {
     id: `${prefix}-stretches`,
-    title: "Post-Workout Stretches",
+    title: "Cool-Down Stretches",
     kind: "checklist",
-    note: `About 5 minutes. ${lead} ${why} Comfortable pull only.`,
+    note: `About 5–6 minutes. ${lead} ${why} Comfortable pull only.`,
     items,
   };
 }
@@ -1072,12 +1348,17 @@ export function getRestDayPlan(dayIndex: number): DayPlan {
   };
 }
 
-export function getWeekPlan(week: number): DayPlan[] {
-  const deload = isDeloadWeek(week);
-  const rebuild = week <= 3;
-  const build = week >= 4 && week <= 8;
-  const peak = week >= 9 && week <= 10;
-  const taper = week >= 11;
+// One week of the ongoing program. `week` is the week inside the
+// current goal block (1..blockLength), `cycle` counts blocks from the
+// program start and never ends, and `blockLength` is 12, 16, or 20
+// depending on the goal. Only the first block's Weeks 1-3 are Rebuild
+// (the rebound after a break); later blocks open at Base volume.
+function getWeekPlanV1(week: number, cycle = 1, blockLength: BlockLength = 12): DayPlan[] {
+  const deload = isDeloadWeek(week, blockLength);
+  const rebuild = cycle <= 1 && week <= 3;
+  const peak = week >= blockLength - 3 && week <= blockLength - 2;
+  const taper = week >= blockLength - 1;
+  const build = !rebuild && !peak && !taper;
   // Deloads cut strength volume ~40–50% while loads stay (Bell 2023
   // Delphi consensus): Block A rounds 4→2, Block B 3→2, Block C 2→1.
   // Before this rework a deload only trimmed conditioning, so strength
@@ -1105,21 +1386,18 @@ export function getWeekPlan(week: number): DayPlan[] {
   const anchorReps = deload ? "8 reps" : peak ? "5 reps" : build || taper ? "6 reps" : "8 reps";
   const deadliftReps = deload ? "6 reps" : peak ? "4 reps" : build || taper ? "5 reps" : "6 reps";
   const condNote = deload ? "Deload week: half the conditioning volume." : undefined;
-  const tueMiles = TUE_MILES[week - 1] ?? 3;
-  const thuRun = THU_RUN[week] ?? {
-    name: "Easy Run + Strides",
-    prescription: "20–25 min easy, then 4 × 20-sec strides",
-  };
+  const tueMiles = tueMilesFor(week, cycle, blockLength);
+  const thuRun = thuRunFor(week, blockLength);
   // Plyo sets, folded into Block A as head items (see SupersetBlock).
   // Monday's joins in Week 3; Friday has one every week.
-  const friPlyo = plyoSet(week);
-  const monPlyo = week >= 3 ? monPlyoSet(week) : null;
+  const friPlyo = plyoSet(week, blockLength, cycle);
+  const monPlyo = cycle > 1 || week >= 3 ? monPlyoSet(week, blockLength, cycle) : null;
 
   const mon: DayPlan = {
     dayIndex: 0,
     short: "Mon",
     title: "Press Day",
-    focus: "Bench press · upper chest · knee strength for descents & skiing · ~90 min total",
+    focus: "Bench press · upper chest · biceps · knee strength for descents & skiing · ~90 min total",
     blocks: [
       mobilityBlock(0, week),
       {
@@ -1240,12 +1518,12 @@ export function getWeekPlan(week: number): DayPlan[] {
           },
         ],
       },
-      finishBlock("mon", coreItems("mon", MON_CORE, week), FINISH_NOTE_STRENGTH),
+      finishBlock("mon", [armItem(0, week, blockLength, cycle), ...coreItems("mon", MON_CORE, week)], FINISH_NOTE_STRENGTH),
       condBlock("mon", MON_COND, week, deload, condNote),
       stretchBlock("mon", 0, week),
     ],
   };
-  mon.blocks = capSupersetBlocks(withKneeBlock(week <= 3 ? consolidateRebuild(mon.blocks, 0) : mon.blocks, 0, week));
+  mon.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(mon.blocks, 0) : mon.blocks, 0, week, rebuild));
 
   const tue: DayPlan = {
     dayIndex: 1,
@@ -1267,8 +1545,8 @@ export function getWeekPlan(week: number): DayPlan[] {
             prescription: `${tueMiles} miles, easy`,
             kind: "run",
             note:
-              week === 10
-                ? "That's the 10K. The peak of the cycle."
+              week === blockLength - 2
+                ? "That's the 10K test. A checkpoint, not the end of the program."
                 : "Flat route at first. Build the aerobic base before steep downhill repeats.",
             alternatives: RUN_ALTS,
           },
@@ -1286,7 +1564,7 @@ export function getWeekPlan(week: number): DayPlan[] {
     dayIndex: 2,
     short: "Wed",
     title: "Squat Day",
-    focus: "Front squat · pull-ups + dips · climbing prep + single-leg · ~90 min total",
+    focus: "Front squat · pull-ups + dips · forearms · climbing prep + single-leg · ~90 min total",
     blocks: [
       mobilityBlock(2, week),
       {
@@ -1352,7 +1630,7 @@ export function getWeekPlan(week: number): DayPlan[] {
           {
             id: "wed-bulgarian",
             name: "Bulgarian Split Squat",
-            prescription: build && !deload ? "6 / side" : "8 / side",
+            prescription: build && !deload && week >= 4 ? "6 / side" : "8 / side",
             // Placement rationale (not user copy): the Bulgarian sits in
             // Block B, not Block A — two quad-dominant squat patterns in
             // one circuit cost reps on both; antagonist pairings hold up
@@ -1438,12 +1716,12 @@ export function getWeekPlan(week: number): DayPlan[] {
           },
         ],
       },
-      finishBlock("wed", coreItems("wed", WED_CORE, week), FINISH_NOTE_STRENGTH),
+      finishBlock("wed", [armItem(2, week, blockLength, cycle), ...coreItems("wed", WED_CORE, week)], FINISH_NOTE_STRENGTH),
       condBlock("wed", WED_COND, week, deload, condNote),
       stretchBlock("wed", 2, week),
     ],
   };
-  wed.blocks = capSupersetBlocks(withKneeBlock(week <= 3 ? consolidateRebuild(wed.blocks, 2) : wed.blocks, 2, week));
+  wed.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(wed.blocks, 2) : wed.blocks, 2, week, rebuild));
 
   const thuEasy = thuRun.name.startsWith("Easy");
   const thuTempo = thuRun.name.startsWith("Tempo");
@@ -1452,7 +1730,7 @@ export function getWeekPlan(week: number): DayPlan[] {
     short: "Thu",
     title: thuEasy ? "Cardio: Easy Run" : thuTempo ? "Cardio: Tempo Run" : "Cardio: VO2 Run",
     focus: thuEasy
-      ? week === 10
+      ? week === blockLength - 2
         ? "Test week. Keep it easy · ~90 min total"
         : week <= 3
           ? "Base building + strides · ~90 min total"
@@ -1491,7 +1769,7 @@ export function getWeekPlan(week: number): DayPlan[] {
     dayIndex: 4,
     short: "Fri",
     title: "Deadlift Day",
-    focus: "Deadlift · plyo · posterior chain · ~90 min total",
+    focus: "Deadlift · plyo · posterior chain · triceps · ~90 min total",
     blocks: [
       mobilityBlock(4, week),
       {
@@ -1638,14 +1916,297 @@ export function getWeekPlan(week: number): DayPlan[] {
           },
         ],
       },
-      finishBlock("fri", coreItems("fri", FRI_CORE, week), FINISH_NOTE_STRENGTH),
+      finishBlock("fri", [armItem(4, week, blockLength, cycle), ...coreItems("fri", FRI_CORE, week)], FINISH_NOTE_STRENGTH),
       condBlock("fri", FRI_COND, week, deload, condNote),
       stretchBlock("fri", 4, week),
     ],
   };
-  fri.blocks = capSupersetBlocks(withKneeBlock(week <= 3 ? consolidateRebuild(fri.blocks, 4) : fri.blocks, 4, week));
+  fri.blocks = capSupersetBlocks(withKneeBlock(rebuild ? consolidateRebuild(fri.blocks, 4) : fri.blocks, 4, week, rebuild));
 
   return [mon, tue, wed, thu, fri];
+}
+
+// ---------- Version 2: the research design ----------
+// Applied 2026-12-06 from the comprehensive full-body research
+// (published-plan comparison, arm-dose evidence, whole-body audit,
+// ski-first in-season rules). Version 1 above is untouched and stays
+// restorable from the Program tab. This layer only reworks the
+// strength-day finisher and a few prescriptions; anchors, blocks,
+// rounds, Rebuild scaling, run progression, warm-ups, stretches,
+// and every existing slot/check ID keep their meaning. New slots get
+// new IDs. Logged data maps in both versions.
+//
+// Finisher, per the research table (superset the pair, 60–90 sec
+// rest, after the main work, 1–2 reps in reserve):
+//   Press Day:    cable pushdown + EZ-bar curl
+//   Squat Day:    incline DB curl + overhead triceps extension
+//                 (+ standing calf raise in Build/Peak/deload)
+//   Deadlift Day: hammer curl + reverse wrist curl for the wrist
+//                 extensors (+ dead hang or farmer's carry in Build)
+// Rebuild 2+2, Build 3+2 / 3+2 / 2+2 (7–8 direct sets per arm
+// muscle a week with the dips), Peak 2+2, taper 1+1, deload 2+2.
+// Side delts were the audit's no-direct-work gap: lateral raise
+// joins the Press finisher in Build/Peak and the Deadlift finisher
+// in Build. Core keeps its rotation, with anti-rotation guaranteed
+// on Press and Deadlift Day. No new heavy leg volume is added:
+// the Squat Day calf raise replaces that day's knee-block calf
+// item, and the squat anchor gains a slow eccentric tempo instead
+// of more sets, per the ski-first in-season rules.
+function applyResearchV2(
+  plans: DayPlan[],
+  week: number,
+  cycle: number,
+  blockLength: BlockLength,
+): DayPlan[] {
+  const rebuild = cycle <= 1 && week <= 3;
+  const deload = isDeloadWeek(week, blockLength);
+  const peak = week >= blockLength - 3 && week <= blockLength - 2;
+  const taper = week >= blockLength - 1;
+  const build = !rebuild && !deload && !peak && !taper;
+
+  const pressPushSets = build ? 3 : taper ? 1 : 2;
+  const squatCurlSets = build ? 3 : taper ? 1 : 2;
+  const pairSets = taper ? 1 : 2;
+  const calfSets = build ? 3 : peak || deload ? 2 : 0;
+  const lateralSets = build || peak ? 2 : 0;
+
+  const lateralRaise = (id: string): Slot => ({
+    id,
+    name: "Lateral Raise",
+    prescription: `${lateralSets} × 12–15`,
+    note: "Side delts. Lead with the elbows, raise slightly in front of your body to shoulder height, lower slowly. Light and strict, no swinging.",
+    alternatives: [
+      { name: "Cable Lateral Raise", prescription: `${lateralSets} × 12–15 / side` },
+    ],
+  });
+
+  // Core keeps rotating; anti-rotation is guaranteed twice a week
+  // on the strength days instead of only when the rotation lands on
+  // it. The core check IDs are unchanged.
+  const withAntiRotation = (core: Slot[]): Slot[] => {
+    if (core.some((c) => c.name === "Pallof press")) return core;
+    const [first, second] = core;
+    if (!first || !second) return core;
+    return [first, { ...second, name: "Pallof press", prescription: "3 × 10 / side" }];
+  };
+
+  return plans.map((plan) => {
+    if (plan.dayIndex !== 0 && plan.dayIndex !== 2 && plan.dayIndex !== 4)
+      return plan;
+
+    const focus =
+      plan.dayIndex === 0
+        ? "Bench press · upper chest · arms + side delts · knee strength for skiing · ~90 min total"
+        : plan.dayIndex === 2
+          ? "Tempo front squat · pull-ups + dips · arms + calves · ski single-leg strength · ~90 min total"
+          : "Deadlift · plyo · posterior chain · arms, forearms + grip · ~90 min total";
+
+    const blocks = plan.blocks.map((block): Block => {
+      // Ski timing on the two heavy lower days, where it decides
+      // whether the session moves.
+      if (
+        block.kind === "superset" &&
+        (block.id === "wed-a" || block.id === "fri-a")
+      ) {
+        return {
+          ...block,
+          restNote: `${block.restNote} · Ski timing: no heavy legs within 48h before skiing`,
+          slots: block.slots.map((slot) => {
+            if (slot.id === "wed-squat") {
+              const prescription = rebuild || deload
+                ? "8 reps, 3 sec down"
+                : build
+                  ? "5 reps, 3–4 sec down"
+                  : peak
+                    ? "5 reps, 3 sec down"
+                    : "6 reps, 3 sec down";
+              return {
+                ...slot,
+                prescription,
+                note: `${slot.note ?? ""} Slow lower: eccentric quad strength for carved turns and descents.`,
+                alternatives: (slot.alternatives ?? []).map((a) => ({
+                  ...a,
+                  prescription,
+                })),
+              };
+            }
+            return slot;
+          }),
+        };
+      }
+
+      if (block.kind === "superset" && block.id === "wed-b") {
+        return {
+          ...block,
+          slots: block.slots.map((slot) =>
+            slot.id === "wed-bulgarian"
+              ? { ...slot, prescription: `${slot.prescription}, 3 sec down` }
+              : slot,
+          ),
+        };
+      }
+
+      if (block.kind === "superset" && block.id === "fri-c") {
+        return {
+          ...block,
+          slots: block.slots.map((slot) =>
+            slot.id === "fri-legcurl" && !rebuild
+              ? {
+                  ...slot,
+                  prescription: "5–8 reps, slow lower",
+                  note: `${slot.note ?? ""} Knee-flexion hamstring work: hinges alone miss it.`,
+                }
+              : slot,
+          ),
+        };
+      }
+
+      // The Squat Day standing calf raise replaces that day's
+      // knee-block calf item in the weeks it runs, so calf work is
+      // dosed once, not stacked twice in one session.
+      if (block.kind === "checklist" && block.id === "wed-knee" && calfSets > 0) {
+        return {
+          ...block,
+          items: block.items.filter((i) => i.id !== "knee-calf"),
+        };
+      }
+
+      if (block.kind !== "checklist" || !block.id.endsWith("-finish"))
+        return block;
+
+      const core = block.items.filter((i) => i.id.includes("-core-"));
+      if (plan.dayIndex === 0) {
+        return {
+          ...block,
+          note: "Arms and core, supersetted. About 8 minutes.",
+          items: [
+            {
+              id: "mon-triceps-pushdown",
+              name: "Cable Triceps Pushdown",
+              prescription: `${pressPushSets} × 12–15`,
+              note: "Direct triceps work. Elbows pinned at your sides, push to full extension, control the return. Stop 1–2 reps short of failure.",
+              alternatives: [
+                { name: "Overhead Cable Triceps Extension", prescription: `${pressPushSets} × 12–15` },
+                { name: "Close-Grip Push-Up", prescription: `${pressPushSets} × 12` },
+              ],
+            },
+            {
+              id: "mon-biceps-curl",
+              name: "EZ-Bar Curl",
+              prescription: `${pairSets} × 10–12`,
+              note: "Direct biceps work. Elbows pinned at your sides, no swinging, lower slowly. Stop 1–2 reps short of failure.",
+              alternatives: [
+                { name: "Dumbbell Biceps Curl", prescription: `${pairSets} × 10–12` },
+                { name: "Cable Curl", prescription: `${pairSets} × 10–12` },
+              ],
+            },
+            ...(lateralSets > 0 ? [lateralRaise("mon-lateral-raise")] : []),
+            ...withAntiRotation(core),
+          ],
+        };
+      }
+      if (plan.dayIndex === 2) {
+        return {
+          ...block,
+          note: "Arms and core, supersetted. About 8 minutes.",
+          items: [
+            {
+              id: "wed-incline-curl",
+              name: "Incline DB Curl",
+              prescription: `${squatCurlSets} × 10–12`,
+              note: "Direct biceps work with the arms hanging behind you, so the biceps start stretched. Upper arms still, lower slowly to straight arms.",
+              alternatives: [
+                { name: "Dumbbell Biceps Curl", prescription: `${squatCurlSets} × 10–12` },
+                { name: "Cable Curl", prescription: `${squatCurlSets} × 10–12` },
+              ],
+            },
+            {
+              id: "wed-overhead-triceps-extension",
+              name: "Overhead Cable Triceps Extension",
+              prescription: `${pairSets} × 12–15`,
+              note: "Direct triceps work overhead, where the long head is stretched. Elbows close to your ears, ribs down, full lockout.",
+              alternatives: [
+                { name: "Cable Triceps Pushdown", prescription: `${pairSets} × 12–15` },
+                { name: "Close-Grip Push-Up", prescription: `${pairSets} × 12` },
+              ],
+            },
+            ...(calfSets > 0
+              ? [
+                  {
+                    id: "wed-standing-calf-raise",
+                    name: "Standing Calf Raise",
+                    prescription: `${calfSets} × 10–15`,
+                    note: "Straight-knee calf work for the gastrocnemius. Full stretch at the bottom, pause at the top, lower slowly. No bouncing.",
+                    alternatives: [
+                      { name: "Single-Leg Calf Raise", prescription: `${calfSets} × 10 / side` },
+                      { name: "Bent-Knee Calf Raise", prescription: `${calfSets} × 12–15` },
+                    ],
+                  } satisfies Slot,
+                ]
+              : []),
+            ...core,
+          ],
+        };
+      }
+      const gripHold: Slot =
+        week % 2 === 0
+          ? {
+              id: "fri-grip-hold",
+              name: "Dead Hang",
+              prescription: "2 × 20–30 sec",
+              note: "Grip hold, last in the finisher. Active shoulders, no passive dangle. Stop for sharp finger pain.",
+              alternatives: [{ name: "Farmer Carry", prescription: "2 × 30–40 m" }],
+            }
+          : {
+              id: "fri-grip-hold",
+              name: "Farmer Carry",
+              prescription: "2 × 30–40 m",
+              note: "Grip hold, last in the finisher. Heavy dumbbells, walk tall, no leaning. No straps: the grip is the point.",
+              alternatives: [{ name: "Dead Hang", prescription: "2 × 20–30 sec" }],
+            };
+      return {
+        ...block,
+        note: "Arms, forearms and core, supersetted. About 8 minutes.",
+        items: [
+          {
+            id: "fri-hammer-curl",
+            name: "Hammer Curl",
+            prescription: `${pairSets} × 10–12`,
+            note: "Direct biceps and forearm work. Neutral grip the whole rep, elbows pinned, lower slowly. Stop 1–2 reps short of failure.",
+            alternatives: [
+              { name: "Dumbbell Biceps Curl", prescription: `${pairSets} × 10–12` },
+              { name: "Cable Curl", prescription: `${pairSets} × 10–12` },
+            ],
+          },
+          {
+            id: "fri-reverse-wrist-curl",
+            name: "Reverse Wrist Curl",
+            prescription: `${pairSets} × 15–20, slow`,
+            note: "Wrist extensors, the side gripping neglects. Forearm supported, palm down, light and strict.",
+            alternatives: [
+              { name: "Finger Extensor Band", prescription: `${pairSets} × 15–20` },
+              { name: "Wrist Curl", prescription: `${pairSets} × 15–20, slow` },
+            ],
+          },
+          ...(build ? [gripHold] : []),
+          ...(build ? [lateralRaise("fri-lateral-raise")] : []),
+          ...withAntiRotation(core),
+        ],
+      };
+    });
+
+    return { ...plan, focus, blocks };
+  });
+}
+
+export function getWeekPlan(
+  week: number,
+  cycle = 1,
+  blockLength: BlockLength = 12,
+  version: ProgramVersion = 2,
+): DayPlan[] {
+  const plans = getWeekPlanV1(week, cycle, blockLength);
+  return version === 1 ? plans : applyResearchV2(plans, week, cycle, blockLength);
 }
 
 // ---------- session versions: Full / Short / Swap ----------
@@ -1951,6 +2512,14 @@ export const VIDEOS: Record<string, VideoTutorial> = {
     sourceUrl: "https://www.youtube.com/shorts/nEQ-rOkdjg8",
     sourceLabel: "Watch on YouTube",
   },
+  "Dumbbell Biceps Curl": yt("d_TfENBv38s", "How To: Standing Dumbbell Bicep Curl"),
+  "Hammer Curl": yt("zC3nLlEvin4", "Hammer Curls: Proper Form"),
+  "Cable Curl": yt("NFzTWp2qpiE", "How To Do Cable Bicep Curls - Full Video Tutorial and Step-by-Step Guide"),
+  "Cable Triceps Pushdown": yt("x-VNfcKPyxQ", "Cable Tricep Pushdown: Straight Bar Form & Techniques/ Gym Exercise Library"),
+  "Overhead Cable Triceps Extension": yt("1657VVZi0Ms", "Overhead Triceps Extension: Cable Form"),
+  "EZ-Bar Curl": yt("4SoIiWsaDCw", "EZ Bar Curl"),
+  "Incline DB Curl": yt("DCe8f6vMe9A", "Stop Screwing Up Incline Dumbbell Curls (PROPER FORM!)"),
+  "Lateral Raise": yt("hcZqDScBbVY", "Lateral Raises: Form, Muscles Worked and How to Progress"),
 };
 // ---------- video lookup ----------
 // Plans name the same move several ways: case variants, tempo or
@@ -1961,12 +2530,18 @@ export const VIDEOS: Record<string, VideoTutorial> = {
 // with a different tempo, implement, stance, or setting \u2014 never at a
 // different exercise.
 const VIDEO_ALIASES: Record<string, string> = {
+  "Cable Lateral Raise": "Lateral Raise",
   "Feet-Elevated Push-Up": "Decline Push-Up",
   "Decline Push-Up Hold": "Push-Up",
   "Reverse Lunge \u2014 Slow Lower": "Reverse Lunge",
   "Split Squat \u2014 Slow Lower": "Split Squat",
   "Split Squat Hold (Lunge Hold)": "Split Squat",
   "Spanish Squat Hold": "Spanish Squat",
+  "Arm Swings": "Shoulder CARs",
+  "Lying Y Stretch": "Wall Slides",
+  "Calf Stretch — Straight & Bent Knee": "Knee-to-Wall Ankle Mobility",
+  "Soleus Stretch": "Knee-to-Wall Ankle Mobility",
+  "Standing Calf Stretch": "Knee-to-Wall Ankle Mobility",
   "90/90 Hold": "90/90 Hip Switches",
   "90/90 Lift-Offs": "90/90 Hip Switches",
   "Copenhagen Plank / Side Plank Leg Lift": "Copenhagen Plank",
@@ -2253,6 +2828,8 @@ export const HOW_TO: Record<string, string> = {
   "Leg swings side-to-side": "Face the wall, swing one leg across your body and out to the side. Keep hips facing forward.",
   "Book openers": "Lie on your side, knees bent and stacked, arms out in front. Open the top arm across to the floor behind you, following it with your eyes, knees staying down.",
   "Wall slides": "Back against a wall, arms in a W. Slide your hands up into a Y, keeping ribs down and forearms on the wall. Slow, no shrugging.",
+  "Arm swings": "Stand tall, arms out to the sides. Swing them across your chest, alternating which arm crosses on top, then open wide and squeeze the shoulder blades together. Smooth and growing in range — a dynamic chest and shoulder opener, never forced.",
+  "Lying Y stretch": "Lie on your back with your arms overhead in a wide Y, thumbs up. Reach long through the fingertips and let the chest and front of the shoulders open, breathing out as you sink a little deeper each reach. Gentle stretch only — keep the ribs down and do not force the lower back to arch.",
   "Cat-cow": "On all fours. Round your back up toward the ceiling, then let it sag gently into an arch, moving segment by segment with your breath.",
   "Quadruped thoracic rotations": "On all fours, one hand behind your head. Rotate that elbow down toward the other arm, then open it up to the ceiling. Hips stay still.",
   "Scap push-ups": "High plank or on forearms. Without bending the elbows, let your shoulder blades pinch together so your chest sinks, then push the floor away to spread them apart.",
@@ -2302,6 +2879,16 @@ export const HOW_TO: Record<string, string> = {
   "Finger Extensor Band": "Loop a band (or a plain rubber band) around the outside of your fingers and thumb. Open your hand against the resistance, spreading the fingers fully, then close slowly. High reps, light resistance — this balances the finger flexors that climbing and gripping hammer.",
   "Reverse Wrist Curl": "Forearm supported on a bench or your thigh, palm facing down, light dumbbell in hand hanging past the edge. Curl the back of your hand up toward you, then lower slowly over 3 seconds. Light and strict — this is climber's-elbow insurance, not a strength max.",
   "Wrist Curl": "Forearm supported, palm facing up, light dumbbell past the edge. Curl the weight up by flexing the wrist, then lower slowly. Full pain-free range, no swinging — forearm endurance for climbing and carries.",
+  "Dumbbell Biceps Curl": "Stand tall, dumbbells at your sides, palms facing forward. Elbows pinned to your ribs, curl the weights to shoulder height without swinging or leaning back, squeeze, then lower slowly to straight arms. If your shoulders or lower back help, the weight is too heavy.",
+  "Hammer Curl": "Dumbbells at your sides with palms facing each other, and keep that neutral grip the whole rep. Elbows pinned, curl to shoulder height, squeeze, lower slowly. The neutral grip shifts work to the brachialis and forearm alongside the biceps.",
+  "Cable Curl": "Low pulley, straight or EZ bar, underhand grip, step back so the cable stays taut at the bottom. Elbows pinned to your sides, curl the bar to shoulder height, squeeze, then lower slowly without letting the stack rest. Constant tension is the point.",
+  "Cable Triceps Pushdown": "High pulley with a bar or rope, elbows bent about 90° and pinned to your sides, slight forward lean. Push down to full extension by straightening the elbows only, pause and squeeze the triceps, then control the return to about parallel. Upper arms stay still; if they drift, the weight is too heavy.",
+  "Overhead Cable Triceps Extension": "Rope on a low pulley, face away in a split stance, hands behind your head with elbows pointing up and close to your ears. Extend to a full lockout overhead, then lower slowly into the stretch. Ribs down, no lower-back arch, elbows in.",
+  "EZ-Bar Curl": "Stand tall with an underhand grip on the angled parts of the EZ bar, elbows pinned to your ribs. Curl to shoulder height without swinging or leaning back, squeeze, then lower slowly to straight arms. The angled grip is easier on the wrists than a straight bar.",
+  "Incline DB Curl": "Bench at 45–60°, sit back and let the dumbbells hang straight down beside you, arms slightly behind your body. Keep the upper arms fixed there and curl to shoulder height, then lower slowly to straight arms. The stretched start is the point, so use less weight than a standing curl.",
+  "Lateral Raise": "Dumbbells at your sides, slight bend in the elbows. Lead with the elbows and raise the arms out and slightly in front of your body to shoulder height, then lower slowly. No swinging, no shrugging: if your torso rocks, the weight is too heavy.",
+  "Cable Lateral Raise": "Low pulley, handle in the far hand across your body. Lead with the elbow and raise the arm out to shoulder height against the cable, then lower slowly. One side at a time, torso still.",
+  "Standing Calf Raise": "Balls of your feet on a step edge, knees straight but not locked, fingertips on a wall for balance. Rise as high as you can over 2 seconds, pause at the top, lower over 3 seconds into a deep stretch. Full range beats heavy weight.",
   "Decline Single-Leg Squat": "Stand on one leg on a decline board or a wedge (heel raised roughly 25°), free leg out front. Lower slowly over 3 seconds into a single-leg squat, knee tracking over the second toe, pelvis level, then stand. Small, controlled range — this is the patellar-tendon capacity drill from the tendon literature, dosed here as an occasional check (a couple of times a week at most), not a daily grind.",
   "Side-Lying Hip Abduction": "Lie on your side, hips and shoulders stacked, bottom arm under your head. Keep the top leg straight and slightly behind your body line, toes pointing forward or slightly down. Lift it slowly to about 30–40°, pause, lower over 3 seconds. No rolling back at the pelvis — if your trunk rocks, the range is too big. You should feel the side of the hip (glute med), not the front of the thigh.",
   "Hip Thrust": "Upper back against a bench, barbell or dumbbell across your hip crease (pad it), feet flat about shin-vertical at the top. Drive through your heels, ribs down, and lift until your thighs are parallel and your glutes are fully squeezed — don't arch your lower back to fake the last inches. Lower slowly. The highest glute-max activation of the common hip exercises.",
@@ -2309,6 +2896,17 @@ export const HOW_TO: Record<string, string> = {
   "Downhill Repeats — Gentle Grade": "Weeks 5+ only. Find a gentle downhill grade — runnable, not steep. Run down at a controlled, comfortable effort for 30–60 seconds, focusing on quick, quiet steps and letting the quads brake you, then walk back up. A few repeats only: this builds eccentric tolerance for hiking and ski descents, and it is exactly the load that used to bother your knee on descents, so build it gradually and skip it in any week the knee feels off.",
   "Easy Run + Strides + Hill Sprints": "Easy conversational running, then strides (20 seconds of smooth acceleration to fast-but-relaxed, walk back), then hill sprints: find a steep-ish hill, sprint up hard for 8 seconds, and walk all the way back down before the next one. Full recovery every rep — the moment a rep slows, you're done. Power work, not conditioning.",
 };
+
+// Case-insensitive form-cue lookup, like videoFor: some checklist
+// items spell a move in sentence case ("Bulgarian split squat")
+// while HOW_TO keys it in title case, and an exact lookup silently
+// dropped the Form button for those exercises and their swaps.
+const HOW_TO_BY_NORM = new Map(
+  Object.entries(HOW_TO).map(([k, v]) => [normVideoName(k), v] as const),
+);
+export function howToFor(name: string): string | undefined {
+  return HOW_TO[name] ?? HOW_TO_BY_NORM.get(normVideoName(name));
+}
 
 // ---------- the science behind the structure ----------
 // Each principle below is stated the way the cited source states it,
@@ -2393,6 +2991,25 @@ export const SCIENCE_BASIS: SciencePrinciple[] = [
       { label: "Hamstring flexibility — the science", url: "https://getbesthealthinfo.com/mobility/hamstring-flexibility-science/" },
       { label: "How to strengthen your hamstrings (RDLs, Nordics, curls)", url: "https://www.ahumanweb.com/training/how-to-strengthen-your-hamstrings" },
     ],
+  },  {
+    title: "Direct arm work: the finisher dose",
+    body: "Strength-first full-body plans leave arms optional: StrongLifts, Starting Strength, GZCLP, Dan John, and 5/3/1 all make curls and extensions an add-on, while hypertrophy-first templates programme about 6 direct sets per arm muscle a week from the start. The research dose here is 6–8 direct sets per muscle a week, split across the three strength days as a supersetted finisher after the main lift: pushdown + EZ-bar curl on Press Day, incline curl + overhead extension on Squat Day, hammer curl + reverse wrist curl on Deadlift Day. Counting caveat: ACSM's ~10 sets is a total (direct plus indirect), while Renaissance Periodization landmarks count direct sets only, so the two systems are not interchangeable. Small short trials found compounds alone grew arms about as much in untrained lifters; for an intermediate who climbs, direct work is the reliable way to dose biceps, triceps, and wrist extensors without adding more heavy pressing and pulling.",
+    sources: [
+      { label: "StrongLifts — Madcow assistance work", url: "https://stronglifts.com/madcow-5x5/assistance-work/" },
+      { label: "Renaissance Periodization — Male Physique Full Body", url: "https://www.boostcamp.app/users/EfFroe-rp-male-physique-template-full-body" },
+      { label: "ACSM — Resistance Training Guidelines Update 2026", url: "https://acsm.org/resistance-training-guidelines-update-2026/" },
+      { label: "Nordic Lifting — forearm workouts", url: "https://nordiclifting.com/blogs/fitness/forearm-workouts" },
+    ],
+  },
+  {
+    title: "Ski-first in season: hold leg strength, protect ski days",
+    body: "In ski season the ski days are the leg load and the gym moves to maintenance: leg volume about half of Build, intensity held, no heavy leg work within 48 hours before a ski day and 72 hours after a multi-day trip. What stays is tempo and eccentric quad work, single-leg strength, Nordic and hinge work for the hamstrings, lateral hip work for carving, calves, and core anti-rotation. Arms and forearms can still progress, because they do not fatigue the legs. Ankle, hip-flexor, adductor, and thoracic mobility run 2–3 times a week on rest and cardio days. Caveat: the exact maintenance dose depends on how many days a week you actually ski, which the research did not know; the timing rules are the fixed part.",
+    sources: [
+      { label: "Forma — strength training for skiers", url: "https://forma.coach/strength-training-for-skiers" },
+      { label: "Performance EDU — strength & conditioning for skiers", url: "https://www.performanceedufitness.com/strength-conditioning-for-skiers-performanceedu" },
+      { label: "Strathlon — guide to training for skiing", url: "https://strathlon.com/guide-training-skiing" },
+      { label: "Reach Mobility — skiing mobility stretches", url: "https://www.reachmobility.co/library/skiing-mobility-stretches" },
+    ],
   },
 ];
 
@@ -2442,6 +3059,7 @@ export const HELP_LIST: HelpGroup[] = [
       { name: "Step-up (knee-height box)", tier: "B", helps: "Single-leg knee control, hiking, skiing", dose: "3 × 8 / side; highest glute-max activity in a 16-study EMG review", where: "Wednesday Bulgarian split squat swap list" },
       { name: "Split squat / Bulgarian split squat", tier: "A/B", helps: "Ski and knee strength, single-leg control", dose: "3 × 8 / side, 2–3-sec lower", where: "Wednesday Block A and the knee block" },
       { name: "Kettlebell swing", tier: "C", helps: "Hip power-endurance, hinge snap", dose: "3–5 × 10–15 or EMOM sets. A hinge, not a squat. Park it if the back starts doing the lifting", where: "Conditioning finishers and Friday swap lists" },
+      { name: "Direct arm work: curl, pushdown, wrist curl", tier: "C", helps: "Biceps, triceps, and forearm extensors trained directly, not only secondarily through pressing, pulling, and grip", dose: "Supersetted finisher pairs, 1–2 reps short of failure. Rebuild 2 + 2 each day, Build 3 + 2 on Press and Squat Day and 2 + 2 on Deadlift Day, Peak 2 + 2, taper 1 + 1", where: "Press Day pushdown + EZ-bar curl, Squat Day incline curl + overhead extension, Deadlift Day hammer curl + reverse wrist curl" },
     ],
     sources: [
       { label: "Strength training for runners — economy & injury evidence", url: "https://running.wiki/techniques/strength-training-for-runners" },
@@ -2458,7 +3076,7 @@ export const HELP_LIST: HelpGroup[] = [
       { name: "VO2max intervals: 5 × 1,000 m at 5K pace", tier: "A", helps: "VO2max, 10K speed", dose: "1× / week from Week 3, 3-min jog recoveries; alternatives 6 × 600 m at 3K pace or 4 × 1,600 m at 10K pace", where: "Thursday quality weeks, alternating with tempo" },
       { name: "Norwegian 4 × 4", tier: "A", helps: "VO2max", dose: "4 × 4 min at 90–95% HRmax with 3-min easy recoveries, ~38 min total; +7.2% VO2max in 8 weeks in the Helgerud trial. On the run, not the rower, when the 10K is the goal", where: "Thursday quality weeks. Same slot as the intervals, alternating" },
       { name: "Tempo / threshold run", tier: "A/B", helps: "10K race pace. A 10K is raced at or above threshold", dose: "20 min continuous, or 2 × 10–15 min with 90 sec–2 min rest, 1× / week", where: "Thursday, alternating with VO2 weeks (Weeks 5 and 9)" },
-      { name: "Long run", tier: "B", helps: "10K endurance", dose: "Build about half a mile at a time, cut back every fourth week. The 10% rule itself has no evidence behind it (Damsted 2018 review; the GRONORUN trial found 10% and 24% weekly builds injured runners at the same rate, 20.8% vs 20.3%). What holds up: no big jumps. In a 5,205-runner study, a single run more than 10% longer than the longest of the prior 30 days raised overuse-injury rate", where: "Tuesday, building 2 → 6.2 miles across the cycle, with cutbacks in Weeks 4 and 8 and a taper after the Week 10 test" },
+      { name: "Long run", tier: "B", helps: "10K endurance", dose: "Build about half a mile at a time, cut back every fourth week. The 10% rule itself has no evidence behind it (Damsted 2018 review; the GRONORUN trial found 10% and 24% weekly builds injured runners at the same rate, 20.8% vs 20.3%). What holds up: no big jumps. In a 5,205-runner study, a single run more than 10% longer than the longest of the prior 30 days raised overuse-injury rate", where: "Tuesday, building toward 6.2 miles across the block, with cutbacks every fourth week and a taper after the 10K test" },
       { name: "Strides", tier: "B", helps: "Neuromuscular speed without fatigue", dose: "4–6 × 20 sec fast, walk-back recovery, after an easy run 1–2× / week", where: "Thursday easy weeks" },
       { name: "Hill sprints", tier: "B", helps: "Running power and economy", dose: "4–6 × 8–10 sec uphill, full walk-back, 1× / week, Weeks 3+", where: "Thursday Week 3, after the strides" },
       { name: "Downhill running practice", tier: "C", helps: "Eccentric tolerance for hiking and ski descents", dose: "Short controlled repeats on a gentle grade, Weeks 5+ only. Never long steep descents in the return weeks", where: "Tuesday run swap list" },
@@ -2518,14 +3136,14 @@ export const HELP_LIST: HelpGroup[] = [
   {
     title: "Climbing: grip, fingers & antagonist balance",
     intro:
-      "Order for climbing: fingers, pulling, then push. Fingers adapt slowest, so this starts easy and builds over weeks. The hangboard trial (finger force up ~17%) used experienced climbers. That is why max hangs are out this cycle.",
+      "Order for climbing: fingers, pulling, then push. Fingers adapt slowest, so this starts easy and builds over weeks. The hangboard trial (finger force up ~17%) used experienced climbers. That is why max hangs are out this block.",
     items: [
       { name: "Dead hang (active shoulders)", tier: "B/C", helps: "Grip, shoulder health. The entry-level finger dose", dose: "2–3 × 20–30 sec, shoulders set down and back, never a passive dangle", where: "Wednesday Block C grip slot, and the Wednesday mobility rotation" },
       { name: "Hangboard low-intensity holds / repeaters", tier: "B", helps: "Forearm endurance, pump resistance", dose: "7 sec on / 3 sec off × 6 per set, large edge (20 mm+), open hand. Weeks 4+ only, and only alongside regular climbing. If you climb that week, climbing replaces this, never adds to it", where: "Wednesday grip slot swap list" },
       { name: "Weighted pull-up", tier: "B", helps: "The best gym proxy for climbing pulling", dose: "3–5 × 3–6 once bodyweight sets of 8+ are clean", where: "Wednesday Block A (pull-up slot)" },
       { name: "Scapular pull-up", tier: "C", helps: "Shoulder-blade control. The first link of every pull", dose: "3 × 8, depress and retract without bending the elbows", where: "Wednesday grip slot swap list" },
       { name: "Finger extensor band work", tier: "C", helps: "Antagonist balance for the finger flexors", dose: "3 × 15–20, light", where: "Wednesday grip slot swap list" },
-      { name: "Wrist curls, reverse curls, pronation", tier: "C", helps: "Climber's-elbow prehab, forearm endurance", dose: "3 × 12–15, slow eccentrics", where: "Wednesday grip slot swap list" },
+      { name: "Wrist curls, reverse curls, pronation", tier: "C", helps: "Climber's-elbow prehab, forearm endurance", dose: "3 × 12–15, slow eccentrics", where: "Deadlift Day finisher (reverse wrist curl) and the Wednesday grip slot swap list" },
       { name: "Face pull + band / cable external rotation", tier: "B/C", helps: "Rear delt, rotator cuff, scapular balance. The work pressing and climbing both neglect", dose: "Face pull 3 × 15–25 light; external rotation 3 × 15–20 / side", where: "Monday Block B, Friday finisher swap list, warm-ups" },
     ],
     sources: [
@@ -2559,8 +3177,8 @@ export const HELP_LIST: HelpGroup[] = [
 
 export const HELP_NOT_NOW: { name: string; why: string }[] = [
   { name: "Depth jumps", why: "Highest-intensity plyo there is. Not after a break. Reintroduce Week 7+ at the earliest, and only if landings are quiet with no knee or Achilles soreness the next day." },
-  { name: "Campus board", why: "The highest finger-pulley load in climbing training. Deferred until there's a 6+ week hangboard base and zero finger pain. Not this cycle." },
-  { name: "Max hangboard hangs & full crimps", why: "The finger-force trial behind hangboarding used climbers with an established base. Fingers adapt slowest; this cycle uses dead hangs and low-intensity repeaters only." },
+  { name: "Campus board", why: "The highest finger-pulley load in climbing training. Deferred until there's a 6+ week hangboard base and zero finger pain. Not this block." },
+  { name: "Max hangboard hangs & full crimps", why: "The finger-force trial behind hangboarding used climbers with an established base. Fingers adapt slowest; this block uses dead hangs and low-intensity repeaters only." },
   { name: "Tabata / 20-sec sprint HIIT as the VO2max tool", why: "It feels brutal but spends under 4–5 minutes above 90% HRmax. It under-doses the exact thing it claims to train. The 4×4 and 3–5-minute intervals do the job instead." },
   { name: "Sit-ups / crunches as a core staple", why: "Repeated loaded lumbar flexion is the disc-loading mechanism in McGill's lab work. Anti-movement core (Big 3, Pallof, carries) covers the need without it." },
   { name: "Hand grippers", why: "Crushing grip is the least relevant grip for climbing holds, and hangs + carries already train grip. Redundant, so it's out." },
@@ -2586,20 +3204,35 @@ export const PROGRAM_RULES: string[] = [
   "Hard work first, while you're fresh. Warm-up, heavy lifts and plyo, accessories, core, conditioning. Stretches close every session, done while warm.",
   "About 90 minutes, stretches included. Running long? Cut conditioning first, then a Block C round. Never rush the heavy lifts.",
   "One barbell anchor per day. Press Monday, squat Wednesday, deadlift Friday. Never two bench variations on one day. Never a second anchor on top.",
-  "Anchors run at RPE 7–8: every set ends with 1–2 good reps left. In Rebuild (Weeks 1–3) they run at RPE 6–7, with 2–3 reps left. Top the rep range on all sets, then add weight next week (2.5 kg upper, 5 kg lower).",
+  "Anchors run at RPE 7–8: every set ends with 1–2 good reps left. In Rebuild (the first block, Weeks 1–3) they run at RPE 6–7, with 2–3 reps left. Top the rep range on all sets, then add weight next week (2.5 kg upper, 5 kg lower).",
   "No machines by default. Barbells, dumbbells, kettlebells, cables, bodyweight. Dips and pull-ups included.",
   "Upper chest twice a week, split across days. Cable flys and feet-elevated push-ups on Monday. Incline dumbbell press with dips on Wednesday. Incline at about 30°. Steeper is shoulder work.",
+  "Arms get direct work every strength day, as a supersetted finisher pair after the main work: pushdown + EZ-bar curl on Press Day, incline curl + overhead extension on Squat Day, hammer curl + reverse wrist curl on Deadlift Day. Rebuild 2 + 2, Build 3 + 2 / 3 + 2 / 2 + 2, Peak 2 + 2, taper 1 + 1. Stop 1–2 reps short of failure.",
   "Athletic style, after Eastside Athletics in Bellevue. Train hard, move well, move often. Sled pushes, carries, swings, med-ball throws, box jumps (always step down).",
   "The small stuff rotates weekly: mobility, core, conditioning, the knee bonus drill. Everything except the barbell anchors has a swap. The anchors and the run progression stay fixed, so progress is measurable.",
   "Long run grows about half a mile at a time, never a big jump. Deload weeks cut it back on purpose. A run feels hard twice in a row? Repeat the week.",
   "Thursday alternates VO2 intervals and tempo. It sits between squat and deadlift day, the tight spot in the week. Legs flat on Friday? Move Thursday to the bike or rower.",
-  "Deloads in Weeks 4 and 8. Volume drops 40–60%. Loads stay. A deload is less work, not a week off.",
+  "Deload every fourth week. Volume drops 40–60%. Loads stay. A deload is less work, not a week off.",
+  "The program has no end date. Training runs in goal blocks of 12, 16, or 20 weeks. Ski readiness comes first in this block, because it is already ski season. The 10K test and climbing strength are longer-term goals. After the taper, the next block starts at Base volume with heavier loads.",
   "Pain over 3/10, or anything sharp: stop that move and swap it. Squat to split squat, jump to landing drill, run to bike.",
-  "Heavy ski weeks: 2 strength days, runs easy.",
+  "Ski-first in season: ski days are the leg load. Heavy ski weeks run leg volume about half of Build with intensity held, 2 strength days, runs easy. No heavy legs within 48 hours before skiing, or 72 hours after a multi-day trip. Swap the day, do not stack it. Arms can still progress.",
   "Tendon work rides inside the normal work: holds rotate through the knee block, calf raises hold 2 seconds at the top, slow eccentrics load tendons heavy and slow. Tendons adapt slower than muscle. Add time first, then load. Never bounce a hold.",
   "The knee work builds strength for skiing and descents. It is not rehab. Swelling, locking, giving way, or soreness past a day or two: see a physio.",
   "Tight hamstrings and an achy back may be linked. That is not proven, and the plan does not claim it. Hinges build hamstring strength through range, back flat. Stretches close every session.",
   "Back pain with pain below the knee, numbness, leg weakness, bladder or bowel changes, a fall, fever, or unexplained weight loss is not a training problem. Get checked promptly.",
   "Prehab pain rule: 3/10 or under during the work, and no worse the next morning. Worse next day? Less load or less range next time.",
-  "Finger work progresses slowest. Dead hangs and easy holds first. Hangboard from Week 4, easy repeaters only, and only if you climb regularly. No max hangs, no full crimps, no campus board this cycle. A climbing session replaces the Wednesday grip slot.",
+  "Finger work progresses slowest. Dead hangs and easy holds first. Hangboard from Week 4, easy repeaters only, and only if you climb regularly. No max hangs, no full crimps, no campus board this block. A climbing session replaces the Wednesday grip slot.",
 ];
+
+// The rules above describe Version 2. Version 1 keeps its own arm
+// and ski rules, so restoring it restores its instructions too.
+export function programRulesFor(version: ProgramVersion): string[] {
+  if (version === 2) return PROGRAM_RULES;
+  return PROGRAM_RULES.map((rule) => {
+    if (rule.startsWith("Arms get direct work"))
+      return "Arms get direct work every strength day, in the finisher: biceps curl on Press Day, reverse wrist curl for the forearms on Squat Day, triceps pushdown on Deadlift Day. Two sets in Rebuild, deload, and taper weeks, three otherwise. Pressing, pulling, and grip train arms secondarily; this is the direct dose.";
+    if (rule.startsWith("Ski-first in season"))
+      return "Heavy ski weeks: 2 strength days, runs easy.";
+    return rule;
+  });
+}

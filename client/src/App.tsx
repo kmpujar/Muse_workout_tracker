@@ -12,18 +12,23 @@ shortenPlan,
 kneeFriendlyPlan,
 phaseForWeek,
 isDeloadWeek,
+goalMilestones,
+type BlockLength,
+type ProgramVersion,
 REST_DAY_NOTE,
-PROGRAM_RULES,
+PROGRAM_VERSIONS,
+programRulesFor,
 SCIENCE_BASIS,
 HELP_LIST,
 HELP_NOT_NOW,
 HELP_CAVEATS,
-HOW_TO,
+howToFor,
 videoFor,
 type DayPlan,
 type Slot,
 type SupersetBlock,
 } from "./program";
+import { buildExerciseCatalog, MUSCLES } from "./catalog";
 
 // Hard rule (user direction, 2026-12-03): a superset block never
 // renders more than MAX_SUPERSET_ROWS rows — head items + slots + tail
@@ -71,26 +76,41 @@ function addDays(d: Date, n: number): Date {
   return x;
 }
 
+// Template index of a calendar weekday: Monday = 0 … Friday = 4 are the
+// training templates, Saturday = 5 and Sunday = 6 are the rest templates.
+// This is NOT the position in the week — weeks run Sunday to Saturday
+// (see weekStartOf), so Sunday is the first day shown and Saturday the
+// last, whatever template each date carries after swaps.
 function dayIndexOf(d: Date): number {
-  return (d.getDay() + 6) % 7; // Monday = 0
+  return (d.getDay() + 6) % 7;
 }
 
-function mondayOf(d: Date): Date {
-  return addDays(d, -dayIndexOf(d));
+// The Sunday that starts the Sun–Sat week containing d.
+function weekStartOf(d: Date): Date {
+  return addDays(d, -d.getDay());
 }
 
 function todayKey(): string {
   return toKey(new Date());
 }
 
-function positionFor(dateKey: string, startKey: string): Pos {
-  const diff = Math.round(
-    (parseKey(dateKey).getTime() - parseKey(startKey).getTime()) / 86400000,
+function positionFor(dateKey: string, startKey: string, blockLength: BlockLength = 12): Pos {
+  // Weeks are counted Sun–Sat from the Sunday of the start week, so a
+  // Sunday start (Dec 6) makes Dec 6–12 Week 1 and Dec 13 Week 2.
+  const weekIdx = Math.round(
+    (weekStartOf(parseKey(dateKey)).getTime() -
+      weekStartOf(parseKey(startKey)).getTime()) /
+      (7 * 86400000),
   );
   const dayIndex = dayIndexOf(parseKey(dateKey));
-  if (diff < 0) return { week: 1, cycle: 1, dayIndex };
-  const weekIdx = Math.floor(diff / 7);
-  return { week: (weekIdx % 12) + 1, cycle: Math.floor(weekIdx / 12) + 1, dayIndex };
+  if (weekIdx < 0) return { week: 1, cycle: 1, dayIndex };
+  // Goal blocks repeat and progress, unbounded: cycle counts blocks,
+  // week counts inside the current 12, 16, or 20-week block.
+  return {
+    week: (weekIdx % blockLength) + 1,
+    cycle: Math.floor(weekIdx / blockLength) + 1,
+    dayIndex,
+  };
 }
 
 function fmtDate(key: string): string {
@@ -140,11 +160,18 @@ function DumbbellIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+// Runner: Google's Material Symbols "directions_run" icon (Rounded,
+// filled), used exactly as published — path data copied verbatim from
+// @material-symbols/svg-400 (Apache License 2.0):
+// https://cdn.jsdelivr.net/npm/@material-symbols/svg-400@latest/rounded/directions_run-fill.svg
+// A proven, grid-drawn silhouette, so it stays upright and balanced
+// and reads as running at the 11–17px sizes the day slots and week
+// rows render it at; the filled figure is distinct from the stroked
+// dumbbell strength icon.
 function RunIcon({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="15" cy="4.5" r="2" fill="currentColor" />
-      <path d="M10 20l2.2-4.2L9.5 13l1-4 3.5 1.5L16.5 13M10.5 9L8 11.5L5.5 12.5M12.2 15.8L14 19l2.5 1" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+      <path d="M535-70v-209l-108-99-36 159q-3 12-13 18.5t-22 4.5l-208-43q-11-2-18-12t-5-22q2-12 12.5-18t21.5-4l171 34 73-369-100 47v104q0 13-8.5 21.5T273-449q-13 0-21.5-8.5T243-479v-125q0-9 5-16.5t13-11.5l146-61q32-14 45.5-17.5T480-714q20 0 35.5 8.5T542-680l42 67q23 37 60 65.5t86 36.5q13 2 21.5 10.5T760-479q0 12-8.5 21t-20.5 7q-57-6-102.5-36.5T543-573l-39 158 81 75q5 5 7.5 10.5T595-318v248q0 13-8.5 21.5T565-40q-13 0-21.5-8.5T535-70Zm-46.5-705.5Q467-797 467-827t21.5-51.5Q510-900 540-900t51.5 21.5Q613-857 613-827t-21.5 51.5Q570-754 540-754t-51.5-21.5Z" />
     </svg>
   );
 }
@@ -349,6 +376,97 @@ function VideoTutorialView({ name }: { name: string }) {
   );
 }
 
+// ---------- swap alternatives list ----------
+// Clicking Swap on ANY exercise — a strength/run slot or a checklist
+// item (mobility, knee, core, conditioning, plyo) — opens this list
+// of alternatives to choose from. Every option carries its own Form
+// cues and Video, so the choice can be checked before picking it.
+// (Checklist items once cycled silently to the next alternative on
+// Swap, with no list; that is not coming back.)
+
+interface SwapOption {
+  name: string;
+  prescription: string;
+  original?: boolean;
+}
+
+function SwapOptionRow({
+  option,
+  isCurrent,
+  onPick,
+}: {
+  option: SwapOption;
+  isCurrent: boolean;
+  onPick: () => void;
+}) {
+  const [howOpen, setHowOpen] = useState(false);
+  const howTo = howToFor(option.name);
+  return (
+    <div className="px-2 py-2">
+      <button
+        type="button"
+        onClick={onPick}
+        aria-label={`Swap for ${option.name}`}
+        className="block w-full text-left text-sm text-[var(--text)]"
+      >
+        <span className={option.original || isCurrent ? "font-semibold" : undefined}>
+          {option.name}
+        </span>{" "}
+        <span className="text-[var(--dim)]">
+          · {option.prescription}
+          {option.original ? " (original)" : ""}
+          {isCurrent ? " · current" : ""}
+        </span>
+      </button>
+      <div className="mt-1 flex flex-wrap items-start gap-1.5">
+        {howTo && (
+          <button
+            type="button"
+            onClick={() => setHowOpen((v) => !v)}
+            aria-expanded={howOpen}
+            aria-label={`${howOpen ? "Hide" : "Show"} form cues for ${option.name}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--accent-dim)]"
+          >
+            <InfoIcon /> {howOpen ? "Hide" : "Form"}
+          </button>
+        )}
+        <VideoTutorialView name={option.name} />
+      </div>
+      {howOpen && howTo && (
+        <p className="mt-1.5 rounded-xl bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
+          {howTo}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SwapAlternativesList({
+  options,
+  currentName,
+  onPick,
+}: {
+  options: SwapOption[];
+  currentName: string;
+  onPick: (option: SwapOption) => void;
+}) {
+  return (
+    <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-2">
+      <p className="px-1 pb-1 text-[10px] font-bold tracking-widest text-[var(--dim)] uppercase">
+        Swap for
+      </p>
+      {options.map((option) => (
+        <SwapOptionRow
+          key={option.name}
+          option={option}
+          isCurrent={option.name === currentName}
+          onPick={() => onPick(option)}
+        />
+      ))}
+    </div>
+  );
+}
+
 // ---------- exercise slot card ----------
 
 interface SlotCardProps {
@@ -386,7 +504,7 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
   const [note, setNote] = useState(log?.note ?? "");
   const [swapOpen, setSwapOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
-  const howTo = HOW_TO[name];
+  const howTo = howToFor(name);
 
   const swappedFrom = name === slot.name ? null : slot.name;
   const isRun = slot.kind === "run";
@@ -526,39 +644,18 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
       </div>
 
       {swapOpen && slot.alternatives && (
-        <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-2">
-          <p className="px-1 pb-1 text-[10px] font-bold tracking-widest text-[var(--dim)] uppercase">
-            Swap for
-          </p>
-          {swappedFrom && (
-            <div className="px-2 py-2">
-              <button
-                type="button"
-                onClick={resetSwap}
-                className="block w-full text-left text-sm font-semibold text-[var(--text)]"
-              >
-                {slot.name} <span className="font-normal text-[var(--dim)]">· {slot.prescription} (original)</span>
-              </button>
-              <div className="mt-1 empty:hidden">
-                <VideoTutorialView name={slot.name} />
-              </div>
-            </div>
-          )}
-          {slot.alternatives.map((alt) => (
-            <div key={alt.name} className="px-2 py-2">
-              <button
-                type="button"
-                onClick={() => pickSwap(alt.name, alt.prescription)}
-                className="block w-full text-left text-sm text-[var(--text)]"
-              >
-                {alt.name} <span className="text-[var(--dim)]">· {alt.prescription}</span>
-              </button>
-              <div className="mt-1 empty:hidden">
-                <VideoTutorialView name={alt.name} />
-              </div>
-            </div>
-          ))}
-        </div>
+        <SwapAlternativesList
+          options={[
+            ...(swappedFrom
+              ? [{ name: slot.name, prescription: slot.prescription, original: true }]
+              : []),
+            ...slot.alternatives,
+          ]}
+          currentName={name}
+          onPick={(option) =>
+            option.original ? resetSwap() : pickSwap(option.name, option.prescription)
+          }
+        />
       )}
 
       <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
@@ -660,20 +757,29 @@ function SlotCard({ slot, rounds, log, lastTime, prevBests, allTimeBests, onSave
 
 function ChecklistItem({
   item,
+  originalName,
+  swapOptions,
   done,
   onToggle,
-  onSwap,
+  onPickSwap,
 }: {
   item: Slot;
+  originalName: string;
+  // Swap-not-Skip: prehab and mobility items offer a swap to an
+  // alternative move instead of a way to drop the item. Clicking
+  // Swap opens the list of alternatives to choose from (original
+  // first), each with Form cues and Video — same as a strength slot.
+  swapOptions?: SwapOption[];
   done: boolean;
   onToggle: () => void;
-  // Swap-not-Skip: prehab and mobility items offer a swap to an
-  // alternative move instead of a way to drop the item.
-  onSwap?: () => void;
+  onPickSwap?: (option: SwapOption) => void;
 }) {
   const [howOpen, setHowOpen] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
   const [pop, setPop] = useState(false);
-  const howTo = HOW_TO[item.name];
+  const howTo = howToFor(item.name);
+  const swapped = item.name !== originalName;
+  const canSwap = !!swapOptions && swapOptions.length > 1 && !!onPickSwap;
   return (
     <div className="border-b border-[var(--border)] py-3 last:border-b-0">
       <div className="flex items-center gap-3">
@@ -699,15 +805,24 @@ function ChecklistItem({
         <div className="min-w-0">
           <p className={`text-base font-semibold leading-snug ${done ? "text-[var(--dim)] line-through" : "text-[var(--text)]"}`}>
             {item.name}
+            {swapped && (
+              <span className="ml-2 align-middle text-xs font-medium text-[var(--accent-dim)]">
+                swapped
+              </span>
+            )}
           </p>
           <p className="text-sm text-[var(--dim)]">{item.prescription}</p>
-          {item.note && <p className="text-xs text-[var(--dim)]">{item.note}</p>}
-          {(onSwap || howTo) && (
+          {item.note && !swapped && <p className="text-xs text-[var(--dim)]">{item.note}</p>}
+          {swapped && (
+            <p className="text-xs text-[var(--dim)]">Instead of {originalName}</p>
+          )}
+          {(canSwap || howTo) && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {onSwap && (
+              {canSwap && (
                 <button
                   type="button"
-                  onClick={onSwap}
+                  onClick={() => setSwapOpen((v) => !v)}
+                  aria-expanded={swapOpen}
                   aria-label={`Swap ${item.name} for an alternative move`}
                   className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--accent-dim)]"
                 >
@@ -729,6 +844,18 @@ function ChecklistItem({
           )}
         </div>
       </div>
+      {swapOpen && canSwap && swapOptions && onPickSwap && (
+        <div className="ml-11">
+          <SwapAlternativesList
+            options={swapOptions}
+            currentName={item.name}
+            onPick={(option) => {
+              setSwapOpen(false);
+              onPickSwap(option);
+            }}
+          />
+        </div>
+      )}
       {howOpen && howTo && (
         <p className="ml-11 mt-1.5 rounded-xl bg-[var(--surface-alt)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
           {howTo}
@@ -1282,7 +1409,7 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
       // Storage unavailable — fall through to the default below.
     }
     const isTrainingDay = (plan?.blocks ?? []).some((b) => b.kind === "superset");
-    return pos.week <= 3 && isTrainingDay ? "short" : "full";
+    return pos.cycle <= 1 && pos.week <= 3 && isTrainingDay ? "short" : "full";
   };
   const [mode, setMode] = useState<SessionMode>(() => readMode(dateKey));
   useEffect(() => {
@@ -1313,9 +1440,9 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
         : plan;
   const hasSuperset = (plan?.blocks ?? []).some((b) => b.kind === "superset");
 
-  // Where this session sits in its week (Mon–Sun), for the completion line.
+  // Where this session sits in its week (Sun–Sat), for the completion line.
   const weekSessionCount = useMemo(() => {
-    const mon = mondayOf(parseKey(dateKey)).getTime();
+    const mon = weekStartOf(parseKey(dateKey)).getTime();
     return sessions.filter((s) => {
       if (s.status !== "completed") return false;
       const t = parseKey(s.date).getTime();
@@ -1462,42 +1589,45 @@ function DaySheet({ dateKey, pos, plan, session, sessions, adhoc, beforeStart, s
   const renderCheckItem = (item: Slot) => {
     const checkRow = session?.checks.find((c) => c.itemId === item.id);
     const done = checkRow?.done ?? false;
-    const pool = item.alternatives?.length
-      ? [...new Set([item.name, ...item.alternatives.map((a) => a.name)])]
-      : [item.name];
-    const storedName = checkRow
+    // The swap list: the original move first, then its alternatives,
+    // each with its own prescription (deduped by name).
+    const pool: SwapOption[] = [
+      { name: item.name, prescription: item.prescription, original: true },
+      ...(item.alternatives ?? []).filter((a) => a.name !== item.name),
+    ].filter(
+      (option, i, all) => all.findIndex((o) => o.name === option.name) === i,
+    );
+    const stored = checkRow
       ? pool.find(
-          (n) => checkRow.label === n || checkRow.label.startsWith(`${n} — `),
+          (o) => checkRow.label === o.name || checkRow.label.startsWith(`${o.name} — `),
         )
       : undefined;
-    const displayName = storedName ?? item.name;
+    const display = stored ?? pool[0] ?? { name: item.name, prescription: item.prescription };
     const displayItem =
-      displayName === item.name ? item : { ...item, name: displayName };
-    const onSwap =
-      pool.length > 1
-        ? () => {
-            const next =
-              pool[(pool.indexOf(displayName) + 1) % pool.length] ?? item.name;
-            setCheck.mutate({
-              itemId: item.id,
-              label: `${next} — ${item.prescription}`,
-              done,
-            });
-          }
-        : undefined;
+      display.name === item.name
+        ? item
+        : { ...item, name: display.name, prescription: display.prescription };
     return (
       <ChecklistItem
         key={item.id}
         item={displayItem}
+        originalName={item.name}
+        swapOptions={pool}
         done={done}
         onToggle={() =>
           setCheck.mutate({
             itemId: item.id,
-            label: `${displayName} — ${item.prescription}`,
+            label: `${display.name} — ${display.prescription}`,
             done: !done,
           })
         }
-        onSwap={onSwap}
+        onPickSwap={(option) =>
+          setCheck.mutate({
+            itemId: item.id,
+            label: `${option.name} — ${option.prescription}`,
+            done,
+          })
+        }
       />
     );
   };
@@ -1870,7 +2000,7 @@ function HistoryView({ sessions, adhoc, startDate }: { sessions: Session[]; adho
   const processBests = useMemo(() => {
     const byWeek = new Map<string, number>();
     for (const s of completed) {
-      const key = toKey(mondayOf(parseKey(s.date)));
+      const key = toKey(weekStartOf(parseKey(s.date)));
       byWeek.set(key, (byWeek.get(key) ?? 0) + 1);
     }
     const weeks = [...byWeek.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -1878,28 +2008,28 @@ function HistoryView({ sessions, adhoc, startDate }: { sessions: Session[]; adho
     let fullWeeks = 0;
     let longestRun = 0;
     let run = 0;
-    let prevMondayMs: number | null = null;
+    let prevWeekStartMs: number | null = null;
     for (const [key, count] of weeks) {
       if (!bestWeek || count > bestWeek.count) bestWeek = { key, count };
       const ms = parseKey(key).getTime();
       if (count >= 3) {
         fullWeeks += 1;
-        run = prevMondayMs !== null && ms - prevMondayMs === 7 * 86400000 ? run + 1 : 1;
+        run = prevWeekStartMs !== null && ms - prevWeekStartMs === 7 * 86400000 ? run + 1 : 1;
         if (run > longestRun) longestRun = run;
       } else {
         run = 0;
       }
-      prevMondayMs = ms;
+      prevWeekStartMs = ms;
     }
     return { bestWeek, fullWeeks, longestRun };
   }, [completed]);
 
   // Consistency is scored by the week, not the day: sessions completed in
-  // each of the last four weeks (Mon–Sun buckets, oldest first).
+  // each of the last four weeks (Sun–Sat buckets, oldest first).
   const lastFourWeeks = useMemo(() => {
-    const thisMonday = mondayOf(new Date());
+    const thisWeekStart = weekStartOf(new Date());
     return [3, 2, 1, 0].map((back) => {
-      const start = addDays(thisMonday, -7 * back);
+      const start = addDays(thisWeekStart, -7 * back);
       const startMs = start.getTime();
       const count = completed.filter((s) => {
         const t = parseKey(s.date).getTime();
@@ -2113,7 +2243,7 @@ function HistoryView({ sessions, adhoc, startDate }: { sessions: Session[]; adho
                 </span>
               </div>
               <p className="text-sm text-[var(--dim)]">
-                {fmtDate(s.date)} · Cycle {s.cycle}, Week {s.week}
+                {fmtDate(s.date)} · Block {s.cycle}, Week {s.week}
               </p>
               {s.logs.some((l) => l.swappedFrom) && (
                 <p className="text-sm text-[var(--dim)]">
@@ -2155,23 +2285,404 @@ function HistoryView({ sessions, adhoc, startDate }: { sessions: Session[]; adho
 
 // ---------- program overview ----------
 
-function ProgramView({ startDate }: { startDate: string }) {
+// ---------- exercise list + body-part audit ----------
+// The stored comprehensive exercise list (exercise_catalog in the
+// local database) and the audit computed from it on the server.
+// Counting method, stated in the UI: representative Build weeks
+// (5-7) averaged, programmed exercises only, resistance contexts
+// only. A set counts 1 for each prime mover and 0.5 for each
+// secondary muscle (fractional counting, Pelland et al. 2025).
+
+type CatalogData = ApiResponse<typeof api, "getExerciseCatalog">;
+type AuditRow = CatalogData["audit"][number];
+
+const AUDIT_NOTES: Record<string, string> = {
+  Chest: "Bench, fly, push-ups, incline, dips. Upper chest twice a week.",
+  "Front delts": "Pressing covers these. No front raise needed.",
+  "Side delts": "No direct work anywhere. Presses only help. A lateral raise is the missing move if shoulder width matters.",
+  "Rear delts": "Face pulls and band pull-aparts, twice a week.",
+  "Rotator cuff": "Warm-up CARs plus help from face pulls. Direct external rotation is swap-only.",
+  Serratus: "Scap push-ups in the warm-up only. No loaded direct work.",
+  Lats: "Rows twice, pull-ups once, every week.",
+  "Upper back": "Rows, face pulls, pull-aparts. The best-covered upper-body group.",
+  "Upper traps": "Indirect only: deadlifts and carries. No shrug or direct trap work.",
+  "Lower back": "Deadlift, hinges, bird dogs. Loaded, not just stretched.",
+  Biceps: "Direct curl once a week, plus rows and pull-ups. That is enough with the indirect work counted.",
+  Triceps: "Direct pushdown once a week, plus bench, dips, incline, overhead press.",
+  "Forearms & grip": "Dead hang, reverse wrist curl, carries, deadlift grip. Wrist flexors are swap-only; grip covers them.",
+  Neck: "Nothing direct. The evidence for neck work is mostly collision sports. Optional here, not a gap for skiing, climbing, or running.",
+  Abs: "Core work every training day, anti-extension first.",
+  Obliques: "Side planks, Pallof, chops, Copenhagen. Rotation and anti-rotation both covered.",
+  "Hip flexors": "Stretched and warmed up, never loaded directly. Running and strides train them at speed; a loaded knee drive is the missing strength move.",
+  Glutes: "Hip thrust, squat, deadlift, single-leg work. Covered many times over.",
+  "Glute med": "Lateral lunges, Cossack, step-downs, balance work. Ski control is well covered.",
+  Adductors: "Copenhagen plank plus lateral work. Groin strength is a real slot, not an afterthought.",
+  Quads: "Front squat, Bulgarian, step-downs, split squats, knee block. The most-trained group in the program.",
+  Hamstrings: "Both jobs covered: hinge (single-leg RDL, deadlift) and knee flexion (Nordic).",
+  Calves: "Straight-knee raises three days a week. That grows the soleus too; the bent-knee version is a swap, not a requirement.",
+  Tibialis: "Direct once a week plus rest-day work and ankle rocks. Light but present.",
+  Cardio: "Two runs plus conditioning finishers. Aerobic base, tempo, and VO2 work all have a slot.",
+};
+
+const AUDIT_NOTES_V2: Record<string, string> = {
+  ...AUDIT_NOTES,
+  "Side delts": "Lateral raises in the Press and Deadlift finishers in Build weeks. Direct work now, not just pressing help.",
+  Biceps: "Direct curls all three strength days: EZ-bar, incline, and hammer, plus rows and pull-ups.",
+  Triceps: "Direct pushdown and overhead extension, plus bench, dips, incline, and overhead press.",
+  "Forearms & grip": "Hammer curl, reverse wrist curl for the extensors, dead hang or farmer's carry, plus deadlift grip.",
+  Calves: "Standing calf raise on Squat Day in Build, slow raises on Press and Deadlift Day. Straight-knee first; bent-knee is a swap.",
+  Obliques: "Pallof press guaranteed on Press and Deadlift Day, plus side planks, chops, and Copenhagen. Anti-rotation is dosed, not left to rotation.",
+};
+
+function auditStatus(row: AuditRow): string {
+  if (row.muscle === "Cardio") return "Covered";
+  if (!row.programmedPrimary && row.fractionalSetsPerWeek < 2)
+    return "No direct work";
+  if (row.directDaysPerWeek === 0) return "Indirect / mobility only";
+  if (row.directDaysPerWeek >= 2 || row.fractionalSetsPerWeek >= 5)
+    return "Covered";
+  return "Light";
+}
+
+function ExerciseCatalogSection({ programVersion }: { programVersion: ProgramVersion }) {
+  const catalog = useQuery({
+    queryKey: ["exercise-catalog"],
+    queryFn: () => api.getExerciseCatalog({}),
+  });
+  const [search, setSearch] = useState("");
+  const [muscle, setMuscle] = useState("All muscles");
+  const [showList, setShowList] = useState(false);
+  const data = catalog.data;
+  const filtered = (data?.exercises ?? []).filter((e) => {
+    const matchesMuscle =
+      muscle === "All muscles" ||
+      e.primaryMuscles.includes(muscle) ||
+      e.secondaryMuscles.includes(muscle);
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      e.name.toLowerCase().includes(q) ||
+      e.pattern.toLowerCase().includes(q) ||
+      [...e.primaryMuscles, ...e.secondaryMuscles].some((m) =>
+        m.toLowerCase().includes(q),
+      );
+    return matchesMuscle && matchesSearch;
+  });
+  const listVisible = showList || search.trim() !== "" || muscle !== "All muscles";
+
+  return (
+    <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+      <h2 className="font-display text-base font-bold text-[var(--text)]">
+        Exercise List & Body-Part Audit
+      </h2>
+      {catalog.isPending ? (
+        <p className="mt-2 text-sm text-[var(--dim)]">Loading the stored exercise list…</p>
+      ) : catalog.error || !data || data.exerciseCount === 0 ? (
+        <p className="mt-2 text-sm text-[var(--dim)]">
+          The exercise list is being stored. Open the Program tab again in a moment.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+            {data.exerciseCount} exercises stored in the local database,{" "}
+            {data.occurrenceCount} places they occur across days, blocks,
+            warm-ups, cool-downs, rest days, and swaps. Every exercise is
+            tagged with the muscle groups it trains. The list is a template
+            for every goal block, so it covers 12, 16, and 20-week blocks
+            and every block after.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+            {programVersion === 2 ? (
+              <>
+                Verdict for an athletic body, Version 2: chest, back, front,
+                side, and rear delts, biceps, triceps, forearms, core,
+                glutes, quads, hamstrings, and calves are hit directly in
+                Build weeks, most of them two or three days a week. Neck has
+                no direct work, which the research does not call a gap for
+                skiing, climbing, or running. Hip flexors, rotator cuff, and
+                serratus get mobility and indirect work only. Upper traps
+                are indirect only.
+              </>
+            ) : (
+              <>
+                Verdict for an athletic body, Version 1: the major groups
+                (chest, back, shoulders front and rear, arms, core, glutes,
+                quads, hamstrings, calves) are hit directly in Build weeks,
+                most of them two or three days a week. The gaps are specific.
+                Side delts and neck have no direct work. Hip flexors, rotator
+                cuff, and serratus get mobility and indirect work only. Upper
+                traps are indirect only.
+              </>
+            )}
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+            How the numbers count: Build Weeks 5–7 averaged, past the
+            Rebuild rebound. Programmed exercises only, main blocks, knee
+            block, and finisher only. A set counts 1 for each prime mover
+            and 0.5 for each secondary muscle. Overlapping compounds count
+            for each prime mover, so leg and core totals read high. Compare
+            days per week and fractional sets, not raw totals. Warm-ups,
+            stretches, conditioning, and swaps are listed as contexts, not
+            counted as sets.
+          </p>
+          <ul className="mt-3 divide-y divide-[var(--border)]">
+            {data.audit.map((row) => {
+              const status = auditStatus(row);
+              return (
+                <li key={row.muscle} className="py-2">
+                  <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-[var(--text)]">
+                    <span className="font-semibold">{row.muscle}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        status === "Covered"
+                          ? "bg-[var(--done-soft)] text-[var(--done-dim)]"
+                          : "bg-[var(--surface-alt)] text-[var(--accent-dim)]"
+                      }`}
+                    >
+                      {status}
+                    </span>
+                    <span className="text-xs tabular-nums text-[var(--dim)]">
+                      {row.muscle === "Cardio"
+                        ? `${row.directDaysPerWeek} cardio / conditioning days a week`
+                        : `${row.directDaysPerWeek} direct day${row.directDaysPerWeek === 1 ? "" : "s"} a week · ${row.directSetsPerWeek} direct sets · ${row.fractionalSetsPerWeek} fractional sets`}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-sm text-[var(--dim)]">
+                    {(programVersion === 2 ? AUDIT_NOTES_V2 : AUDIT_NOTES)[row.muscle] ?? ""}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+            Checked against the science and other published plans. Major
+            muscle groups at least twice a week is the ACSM threshold, and
+            fractional set counting is the dose model that best fit 67
+            studies. Published 3-day full-body plans are mostly squat,
+            hinge, push, pull, carry, and core, with no direct arm, calf,
+            tibialis, adductor, or rear-delt work. This program already
+            covers more than those plans. The gaps above are the extras
+            they also leave out.
+          </p>
+          <p className="mt-1 text-xs text-[var(--dim)]">
+            Sources:{" "}
+            {[
+              ["ACSM resistance training guidelines", "https://acsm.org/resistance-training-guidelines-update-2026/"],
+              ["Pelland et al. 2025, dose response", "https://www.fisiologiadelejercicio.com/wp-content/uploads/2025/12/The-Resistance-Training-Dose-Response.pdf"],
+              ["3-day full-body plan, compared", "https://theworkoutmag.com/programs/3-day-full-body-strength-routine-program"],
+              ["Sports training plan, compared", "https://wellnessdoctorrx.com/sports-training-gym-workout-for-beginners-plan/"],
+              ["Side delts and pressing", "https://theworkoutmag.com/training/shoulder-press-side-delt-activation-muscles"],
+              ["Hip flexor strength", "https://www.ahumanweb.com/training/how-to-strengthen-your-hip-flexors"],
+              ["Standing vs seated calf raises", "https://fitchef.com/shorts/do-standing-and-seated-calf-raises-build-different-calf-muscles/"],
+              ["Neck training evidence", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7838928/"],
+            ].map(([label, url], i) => (
+              <span key={url}>
+                {i > 0 ? " · " : ""}
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-[var(--accent-dim)] underline"
+                >
+                  {label} ↗
+                </a>
+              </span>
+            ))}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="catalog-search">
+              Search exercises
+            </label>
+            <input
+              id="catalog-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search exercises or muscles"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)]"
+            />
+            <label className="sr-only" htmlFor="catalog-muscle">
+              Filter by muscle group
+            </label>
+            <select
+              id="catalog-muscle"
+              value={muscle}
+              onChange={(e) => setMuscle(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-sm text-[var(--text)]"
+            >
+              <option>All muscles</option>
+              {MUSCLES.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-expanded={listVisible}
+              onClick={() => setShowList((v) => !v)}
+              className="rounded-full border border-[var(--border)] px-4 py-2 font-display text-sm font-bold text-[var(--text)]"
+            >
+              {listVisible ? "Hide list" : `Show all ${data.exerciseCount} exercises`}
+            </button>
+          </div>
+          {listVisible && (
+            <>
+              <p className="mt-2 text-xs font-bold text-[var(--dim)]">
+                {filtered.length} exercise{filtered.length === 1 ? "" : "s"}
+                {muscle !== "All muscles" ? ` training ${muscle}` : ""}
+              </p>
+              <ul className="mt-1 divide-y divide-[var(--border)]">
+                {filtered.map((e) => (
+                  <li key={e.normalizedName} className="py-2">
+                    <p className="text-sm text-[var(--text)]">
+                      <span className="font-semibold">{e.name}</span>
+                      {e.alternativeOnly && (
+                        <span className="ml-2 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[11px] font-bold text-[var(--dim)]">
+                          Swap only
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[var(--dim)]">
+                      {e.pattern} · Primary: {e.primaryMuscles.join(", ") || "none"}
+                      {e.secondaryMuscles.length > 0
+                        ? ` · Secondary: ${e.secondaryMuscles.join(", ")}`
+                        : ""}
+                      {e.contexts.length > 0
+                        ? ` · In: ${e.contexts.join(", ")}`
+                        : ""}
+                      {e.dayTitles.length > 0
+                        ? ` · Days: ${e.dayTitles.join(", ")}`
+                        : ""}
+                      {e.alternativeOnly && e.alternativeFor.length > 0
+                        ? ` · Swap for: ${e.alternativeFor.join(", ")}`
+                        : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ProgramView({
+  startDate,
+  blockLength,
+  programVersion,
+}: {
+  startDate: string;
+  blockLength: BlockLength;
+  programVersion: ProgramVersion;
+}) {
   const queryClient = useQueryClient();
   const [draftStart, setDraftStart] = useState(startDate);
+  useEffect(() => setDraftStart(startDate), [startDate]);
   const setStart = useMutation({
-    mutationFn: async (d: string) => await api.setStartDate({ startDate: d }),
+    // Weeks run Sunday to Saturday: a picked date snaps to its Sunday.
+    mutationFn: async (d: string) =>
+      await api.setStartDate({ startDate: toKey(weekStartOf(parseKey(d))) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
-  const week1 = getWeekPlan(1);
+  const week1 = getWeekPlan(1, 1, blockLength, programVersion);
+  const setVersion = useMutation({
+    mutationFn: async (v: ProgramVersion) =>
+      await api.setProgramVersion({ programVersion: v }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+      queryClient.invalidateQueries({ queryKey: ["exercise-catalog"] });
+    },
+  });
+  const setBlock = useMutation({
+    mutationFn: async (n: BlockLength) => await api.setBlockLength({ blockLength: n }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
+  });
 
   return (
     <div>
       <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
         <h2 className="font-display text-base font-bold text-[var(--text)]">
-          The 12-Week Cycle
+          Program Version
         </h2>
-        {[1, 5, 10].map((w) => {
-          const phase = phaseForWeek(w);
+        <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+          The program is versioned. Version 2 applies the comprehensive
+          full-body research to the workouts. Version 1 is the previous day
+          design, kept whole. Switch any time: logged sessions, set logs,
+          checklists, swaps, and adhoc entries do not change.
+        </p>
+        <div className="mt-3 flex flex-col gap-2" role="group" aria-label="Program version">
+          {PROGRAM_VERSIONS.map((v) => (
+            <button
+              key={v.version}
+              type="button"
+              aria-pressed={programVersion === v.version}
+              disabled={setVersion.isPending}
+              onClick={() => setVersion.mutate(v.version)}
+              className={`rounded-xl px-4 py-3 text-left disabled:opacity-50 ${
+                programVersion === v.version
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border border-[var(--border)] text-[var(--text)]"
+              }`}
+            >
+              <span className="font-display text-sm font-bold">
+                {v.label}
+                {programVersion === v.version ? " · Current" : ""}
+              </span>
+              <span
+                className={`mt-0.5 block text-sm ${
+                  programVersion === v.version ? "" : "text-[var(--dim)]"
+                }`}
+              >
+                {v.detail}
+              </span>
+            </button>
+          ))}
+        </div>
+        {setVersion.isError && (
+          <p className="mt-2 text-sm text-[var(--danger)]">
+            Could not switch versions. Try again in a moment.
+          </p>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+        <h2 className="font-display text-base font-bold text-[var(--text)]">
+          Goal Blocks, No End Date
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
+          Training runs in goal blocks, then the next block starts. A block
+          can be 12, 16, or 20 weeks depending on the goal. Week{" "}
+          {blockLength} is a taper into the next block, not a finish line.
+          Later blocks open at Base volume with heavier loads. Only the
+          first block opens with Rebuild, the rebound after a break.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Goal block length">
+          <span className="text-sm font-semibold text-[var(--text)]">Block length</span>
+          {([12, 16, 20] as BlockLength[]).map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={blockLength === n}
+              disabled={setBlock.isPending}
+              onClick={() => setBlock.mutate(n)}
+              className={`rounded-full px-4 py-2 font-display text-sm font-bold disabled:opacity-50 ${
+                blockLength === n
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border border-[var(--border)] text-[var(--text)]"
+              }`}
+            >
+              {n} weeks
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-[var(--dim)]">
+          Changing the length moves the peak, test, and taper weeks inside
+          every block. Ski readiness stays first in this block either way.
+        </p>
+        {[1, 5, blockLength - 2].map((w) => {
+          const phase = phaseForWeek(w, 1, blockLength);
           return (
             <div key={phase.name} className="mt-3">
               <p className="font-semibold text-[var(--text)]">
@@ -2181,16 +2692,36 @@ function ProgramView({ startDate }: { startDate: string }) {
             </div>
           );
         })}
-        <p className="mt-3 text-sm text-[var(--dim)]">
-          After Week 12 the cycle repeats. Same skeleton, heavier loads.
-        </p>
+        <h3 className="mt-4 font-display text-sm font-bold text-[var(--text)]">
+          Milestones, in order
+        </h3>
+        <ul className="mt-2 divide-y divide-[var(--border)]">
+          {goalMilestones(blockLength).map((m) => (
+            <li key={m.title} className="py-2">
+              <p className="text-sm text-[var(--text)]">
+                <span className="font-semibold">{m.title}</span>{" "}
+                <span className="text-[var(--dim)]">· {m.when}</span>
+              </p>
+              <p className="mt-0.5 text-sm text-[var(--dim)]">{m.detail}</p>
+            </li>
+          ))}
+        </ul>
       </section>
+
+      <ExerciseCatalogSection programVersion={programVersion} />
 
       <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
         <h2 className="font-display text-base font-bold text-[var(--text)]">
           Weekly Template
         </h2>
         <ul className="mt-2 divide-y divide-[var(--border)]">
+          <li className="py-2">
+            <p className="font-semibold text-[var(--text)]">Sun: Rest — Mobility & Recovery</p>
+            <p className="text-sm text-[var(--dim)]">
+              Optional. {REST_DAY_NOTE} There's a short sheet for rest days:
+              a mobility flow with hamstring, back, and knee work folded in.
+            </p>
+          </li>
           {week1.map((d) => (
             <li key={d.dayIndex} className="py-2">
               <p className="font-semibold text-[var(--text)]">
@@ -2200,16 +2731,21 @@ function ProgramView({ startDate }: { startDate: string }) {
             </li>
           ))}
           <li className="py-2">
-            <p className="font-semibold text-[var(--text)]">Sat / Sun: Mobility & Recovery</p>
+            <p className="font-semibold text-[var(--text)]">Sat: Rest — Mobility & Recovery</p>
             <p className="text-sm text-[var(--dim)]">
-              Optional. {REST_DAY_NOTE} There's a short sheet for those days:
-              a mobility flow with hamstring, back, and knee work folded in.
+              Optional. {REST_DAY_NOTE}
             </p>
           </li>
         </ul>
         <p className="mt-2 text-sm text-[var(--dim)]">
+          Weeks run Sunday to Saturday: five training days, two rest days.
+          Drag a day in the This week card or the Week view to move it —
+          the day it trades with takes its place, rest days included.
+        </p>
+        <p className="mt-2 text-sm text-[var(--dim)]">
           Big supersets: 3–4 rounds, 90 sec rest. Smaller blocks: 3 rounds,
-          60 sec rest. Finishers: 2 rounds. Barbell staples never swap.
+          60 sec rest. Finishers carry direct arm work plus core on
+          strength days. Barbell staples never swap.
           Everything else has a swap one tap away.
         </p>
         <p className="mt-2 text-sm text-[var(--dim)]">
@@ -2224,7 +2760,8 @@ function ProgramView({ startDate }: { startDate: string }) {
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
           Built on NSCA and ACSM guidance, checked against research in
-          November 2026. Each point names its source and keeps its caveats.
+          November and December 2026. Each point names its source and keeps
+          its caveats.
         </p>
         {SCIENCE_BASIS.map((p) => (
           <div key={p.title} className="mt-4">
@@ -2412,13 +2949,14 @@ function ProgramView({ startDate }: { startDate: string }) {
         </p>
         <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[var(--text)]">
           <li>
-            Hamstring and back stretches close every session, while you're
-            warm. The set rotates weekly. Comfortable pull in the
-            hamstrings. Never a forced pull in the back.
+            Stretches close every session, while you're warm, aimed at
+            that day's exercises with the staple lift first — hamstrings
+            and back on squat, deadlift and run days. The set rotates
+            weekly. Comfortable pull only, never forced.
           </li>
           <li>
-            Run days fold the post-run mobility into the same closing
-            block. Always a hamstring stretch and a back drill.
+            Four stretches, about five minutes, inside the same closing
+            block every day — no separate section.
           </li>
           <li>
             Hinges do the strengthening: RDLs Friday, single-leg RDLs
@@ -2439,7 +2977,7 @@ function ProgramView({ startDate }: { startDate: string }) {
           Rules That Make It Long-Term
         </h2>
         <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[var(--text)]">
-          {PROGRAM_RULES.map((r) => (
+          {programRulesFor(programVersion).map((r) => (
             <li key={r}>{r}</li>
           ))}
         </ul>
@@ -2466,7 +3004,7 @@ function ProgramView({ startDate }: { startDate: string }) {
           <li>
             <strong>Fewer sections, fewer chances to quit.</strong> No knee
             or hamstring sections. No group labels. Knee moves sit inside
-            the main blocks. Hamstring stretches sit in the closing block.
+            the main blocks. Day-targeted stretches sit in the closing block.
             Work framed as an optional extra gets skipped, so nothing here
             is framed that way. Every prehab item offers Swap, never a way
             to drop it.
@@ -2561,7 +3099,7 @@ function ProgramView({ startDate }: { startDate: string }) {
           Program Start
         </h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
-          Week 1 starts on a Monday. Weeks, phases, and run distances are counted from here.
+          Week 1 starts on a Sunday. Weeks run Sunday to Saturday; phases and run distances are counted from here. Picking another day snaps to that week's Sunday.
         </p>
         <div className="mt-3 flex items-center gap-2">
           <label htmlFor="start-date" className="sr-only">
@@ -2577,7 +3115,7 @@ function ProgramView({ startDate }: { startDate: string }) {
           />
           <button
             type="button"
-            disabled={!draftStart || draftStart === startDate}
+            disabled={!draftStart || toKey(weekStartOf(parseKey(draftStart))) === startDate}
             onClick={() => setStart.mutate(draftStart)}
             className="rounded-full bg-[var(--accent)] px-4 py-2 font-display text-sm font-bold text-[var(--accent-ink)] disabled:opacity-40"
           >
@@ -2595,34 +3133,48 @@ function ProgramView({ startDate }: { startDate: string }) {
 // ---------- this week (weekly, not daily, success) ----------
 
 function WeekProgressCard({
-  monday,
-  weekSlots,
+  weekStart,
+  weekDays,
   sessions,
   selectedKey,
+  assignments,
+  startDate,
+  blockLength,
   onPick,
 }: {
-  monday: Date;
-  // The week's training days, in date order, wherever day swaps and
-  // rollovers have placed them (a session moved to Saturday shows as a
-  // Saturday slot; the weekday it left is a rest day and has no slot).
-  // Usually five; a week a session rolled out of shows four, the week
-  // it rolled into shows six. Tapping a slot opens that day below.
-  weekSlots: { key: string; d: Date; dayPlan: DayPlan | undefined; kind: string }[];
+  weekStart: Date;
+  // All seven days of the Sun–Sat week, Sunday first and Saturday last:
+  // the five training days wherever swaps have placed them, plus the
+  // two rest days, labelled Rest — never hidden, so a session can be
+  // dragged onto a rest day and the rest day takes its place. Tapping
+  // a slot opens that day below; dragging a slot onto another swaps
+  // the two days (same exchange as the Week view).
+  weekDays: {
+    key: string;
+    d: Date;
+    assigned: number;
+    dayPlan: DayPlan;
+    kind: "Strength" | "Run" | "Rest";
+  }[];
   sessions: Session[];
   selectedKey: string;
+  assignments: AssignmentMap;
+  startDate: string;
+  blockLength: BlockLength;
   onPick: (key: string) => void;
 }) {
   const today = todayKey();
-  const slots = weekSlots.map((s) => ({
+  const slots = weekDays.map((s) => ({
     ...s,
     done: sessions.find((x) => x.date === s.key)?.status === "completed",
     isToday: s.key === today,
     isSelected: s.key === selectedKey,
   }));
-  const total = slots.length;
-  const doneCount = slots.filter((s) => s.done).length;
-  const isCurrentWeek = slots.some((s) => s.isToday) || toKey(monday) === toKey(mondayOf(new Date()));
-  const nextUp = slots.find((s) => !s.done && s.key >= today) ?? slots.find((s) => !s.done);
+  const trainingSlots = slots.filter((s) => s.kind !== "Rest");
+  const total = trainingSlots.length;
+  const doneCount = trainingSlots.filter((s) => s.done).length;
+  const isCurrentWeek = slots.some((s) => s.isToday) || toKey(weekStart) === toKey(weekStartOf(new Date()));
+  const nextUp = trainingSlots.find((s) => !s.done && s.key >= today) ?? trainingSlots.find((s) => !s.done);
   const lastCompleted = [...sessions]
     .filter((s) => s.status === "completed")
     .sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -2632,14 +3184,121 @@ function WeekProgressCard({
   const welcomeBack =
     isCurrentWeek && doneCount === 0 && gapDays !== null && gapDays >= 4;
 
+  // Moving days from this card: drag a slot onto another day, or tap
+  // Move and then tap a day and its target. Both run the shared
+  // exchange (useDaySwap), warning included.
+  const [moveMode, setMoveMode] = useState(false);
+  const [sourceKey, setSourceKey] = useState<string | null>(null);
+  const { attemptSwap, pending, swapError, isSwapping, confirmPending, cancelPending } =
+    useDaySwap(assignments, startDate, blockLength, () => setSourceKey(null));
+  const sourceSlot = slots.find((s) => s.key === sourceKey);
+
+  const slotRefs = useRef(new Map<string, HTMLButtonElement>());
+  const dragRef = useRef<{
+    pointerId: number;
+    key: string;
+    startX: number;
+    startY: number;
+    active: boolean;
+    overKey: string | null;
+  } | null>(null);
+  const suppressSlotClick = useRef(false);
+  const [drag, setDrag] = useState<{
+    key: string;
+    title: string;
+    x: number;
+    y: number;
+    overKey: string | null;
+  } | null>(null);
+
+  function slotKeyAtPoint(clientX: number, clientY: number): string | null {
+    for (const [key, el] of slotRefs.current) {
+      const r = el.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top - 10 && clientY <= r.bottom + 10) {
+        return key;
+      }
+    }
+    return null;
+  }
+
+  function onSlotPointerDown(
+    e: ReactPointerEvent<HTMLButtonElement>,
+    s: (typeof slots)[number],
+  ) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (pending || isSwapping) return;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      key: s.key,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      overKey: null,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onSlotPointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const st = dragRef.current;
+    if (!st || e.pointerId !== st.pointerId) return;
+    if (!st.active) {
+      if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 9) return;
+      st.active = true;
+      st.overKey = st.key;
+      setSourceKey(null); // the drag supersedes any tap-picked source
+      const s = slots.find((x) => x.key === st.key);
+      setDrag({
+        key: st.key,
+        title: s?.dayPlan.title ?? "Session",
+        x: e.clientX,
+        y: e.clientY,
+        overKey: st.key,
+      });
+      return;
+    }
+    st.overKey = slotKeyAtPoint(e.clientX, e.clientY);
+    const overKey = st.overKey;
+    setDrag((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY, overKey } : prev));
+  }
+
+  function endSlotDrag(e: ReactPointerEvent<HTMLButtonElement>, cancelled: boolean) {
+    const st = dragRef.current;
+    if (!st || e.pointerId !== st.pointerId) return;
+    dragRef.current = null;
+    if (!st.active) return; // a plain tap: the click handler decides
+    suppressSlotClick.current = true; // the click after a drag must not open the day
+    setDrag(null);
+    if (!cancelled && st.overKey && st.overKey !== st.key) {
+      attemptSwap(st.key, st.overKey);
+    }
+  }
+
+  function onSlotClick(s: (typeof slots)[number]) {
+    if (suppressSlotClick.current) {
+      suppressSlotClick.current = false;
+      return;
+    }
+    if (!moveMode) {
+      onPick(s.key);
+      return;
+    }
+    if (!sourceKey) {
+      setSourceKey(s.key);
+    } else if (sourceKey === s.key) {
+      setSourceKey(null);
+    } else {
+      attemptSwap(sourceKey, s.key);
+    }
+  }
+
   // The soft streak: weeks with 3+ sessions in a row, counted from today —
   // never days. The current week joins the run once it reaches 3;
   // otherwise the run is measured through last week. One lighter week is
   // a recovery week: the count pauses there and resumes behind it — it
   // does not reset. Two lighter weeks in a row end the run, and the
   // rolling total below keeps counting regardless.
-  const countWeekOf = (mondayDate: Date) => {
-    const start = mondayDate.getTime();
+  const countWeekOf = (weekStartDate: Date) => {
+    const start = weekStartDate.getTime();
     return sessions.filter((s) => {
       if (s.status !== "completed") return false;
       const t = parseKey(s.date).getTime();
@@ -2647,9 +3306,9 @@ function WeekProgressCard({
     }).length;
   };
   const softStreak = useMemo(() => {
-    const thisMonday = mondayOf(new Date());
+    const thisWeekStart = weekStartOf(new Date());
     let cursor =
-      countWeekOf(thisMonday) >= 3 ? thisMonday : addDays(thisMonday, -7);
+      countWeekOf(thisWeekStart) >= 3 ? thisWeekStart : addDays(thisWeekStart, -7);
     let streak = 0;
     let recoveryUsed = false;
     for (let i = 0; i < 52; i++) {
@@ -2669,18 +3328,18 @@ function WeekProgressCard({
   // Rolling 4-week total: sessions in this week and the three before it.
   // It only ever adds up — a quiet week never subtracts from it.
   const rolling4 = useMemo(() => {
-    const thisMonday = mondayOf(new Date());
+    const thisWeekStart = weekStartOf(new Date());
     return [0, 1, 2, 3].reduce(
-      (acc, back) => acc + countWeekOf(addDays(thisMonday, -7 * back)),
+      (acc, back) => acc + countWeekOf(addDays(thisWeekStart, -7 * back)),
       0,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions]);
 
   // Neutral miss script (shown at the moment it matters, in this card):
-  // the most recent planned weekday this week with nothing logged.
+  // the most recent planned training day this week with nothing logged.
   const missedSlot = isCurrentWeek
-    ? [...slots]
+    ? [...trainingSlots]
         .filter((s) => s.key < today && !sessions.find((x) => x.date === s.key))
         .pop()
     : undefined;
@@ -2696,68 +3355,155 @@ function WeekProgressCard({
           {doneCount} <span className="text-sm font-bold text-[var(--dim)]">of {total} sessions</span>
         </p>
       </div>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold text-[var(--dim)]">
+          {moveMode
+            ? sourceSlot
+              ? `${weekdayLong(sourceSlot.key).slice(0, 3)} · ${sourceSlot.dayPlan.title} → tap target day`
+              : "Tap a day, then tap where it should go"
+            : "Drag a day to swap · tap to open"}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setMoveMode(!moveMode);
+            setSourceKey(null);
+          }}
+          aria-pressed={moveMode}
+          aria-label={moveMode ? "Done moving days" : "Move days in this week"}
+          className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+            moveMode
+              ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+              : "border border-[var(--border)] bg-[var(--surface)] text-[var(--accent-dim)]"
+          }`}
+        >
+          <SwapIcon /> {moveMode ? "Done" : "Move"}
+        </button>
+      </div>
+      {pending && (
+        <div className="mt-3">
+          <SwapWarning
+            warning={pending.warning}
+            isSwapping={isSwapping}
+            onConfirm={confirmPending}
+            onCancel={() => {
+              cancelPending();
+              setSourceKey(null);
+            }}
+          />
+        </div>
+      )}
+      {swapError && <p className="mt-3 rounded-xl border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{swapError}</p>}
       <div
-        className="mt-3 grid gap-1.5"
-        style={{ gridTemplateColumns: `repeat(${Math.max(total, 1)}, minmax(0, 1fr))` }}
+        className="mt-3 grid grid-cols-7 gap-1.5"
+        role="group"
+        aria-label="Days this week, Sunday to Saturday"
       >
         {slots.map((s, i) => {
           // The date rides under the weekday so other days are
           // identifiable at a glance. Where the week crosses a month
           // boundary, both sides of the change carry the short month
-          // (Nov 30 → Dec 1); the rest of the week is number-only.
+          // (Nov 29 → Dec 1); the rest of the week is number-only.
           const prev = slots[i - 1];
           const next = slots[i + 1];
           const showMonth =
             (prev !== undefined && prev.d.getMonth() !== s.d.getMonth()) ||
             (next !== undefined && next.d.getMonth() !== s.d.getMonth());
+          const isRest = s.kind === "Rest";
+          const isSource = sourceKey === s.key;
+          const isDragSource = drag?.key === s.key;
+          const isDropTarget = !!drag && drag.overKey === s.key && !isDragSource;
           return (
           <button
             key={s.key}
+            ref={(el) => {
+              if (el) slotRefs.current.set(s.key, el);
+              else slotRefs.current.delete(s.key);
+            }}
             type="button"
-            onClick={() => onPick(s.key)}
-            aria-pressed={s.isSelected}
-            aria-label={`${s.d.toLocaleDateString("en-US", { weekday: "long" })}, ${fmtShort(s.key)} — ${s.dayPlan?.title ?? "Session"}, ${s.kind}${s.done ? ", done" : s.isToday ? ", today" : ", planned"}${s.isSelected ? ", showing below" : ""}`}
-            className={`flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center ${
+            onClick={() => onSlotClick(s)}
+            onPointerDown={(e) => onSlotPointerDown(e, s)}
+            onPointerMove={onSlotPointerMove}
+            onPointerUp={(e) => endSlotDrag(e, false)}
+            onPointerCancel={(e) => endSlotDrag(e, true)}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            aria-pressed={moveMode ? isSource : s.isSelected}
+            aria-label={`${s.d.toLocaleDateString("en-US", { weekday: "long" })}, ${fmtShort(s.key)} — ${s.dayPlan.title}, ${isRest ? "rest day" : s.kind}${s.done ? ", done" : s.isToday ? ", today" : ", planned"}${s.isSelected ? ", showing below" : ""}${moveMode ? (isSource ? ", picked to move, tap a target day" : sourceKey ? ", tap to swap with the picked day" : ", tap to pick this day to move") : ", drag to swap with another day"}`}
+            className={`flex min-h-[72px] touch-none flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-center select-none ${
               s.done
                 ? "bg-[var(--done)] text-[var(--done-ink)]"
-                : s.isToday
-                  ? "border-2 border-[var(--accent)] bg-[var(--surface)] text-[var(--text)]"
-                  : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)]"
-            } ${s.isSelected ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]" : ""}`}
+                : isSource || isDropTarget
+                  ? "border-2 border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
+                  : s.isToday
+                    ? "border-2 border-[var(--accent)] bg-[var(--surface)] text-[var(--text)]"
+                    : isRest
+                      ? "border border-dashed border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                      : "border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)]"
+            } ${s.isSelected && !isSource ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]" : ""} ${isDragSource ? "opacity-50" : ""}}`}
           >
             <span className={`text-[10px] font-bold uppercase tracking-wide ${s.done ? "" : "text-[var(--dim)]"}`}>
               {s.d.toLocaleDateString("en-US", { weekday: "short" })}
             </span>
             <span
               aria-hidden="true"
-              className={`font-display leading-none font-extrabold tabular-nums ${showMonth ? "text-[10px]" : "text-[13px]"}`}
+              className={`font-display leading-none font-extrabold tabular-nums ${showMonth ? "text-[9px] whitespace-nowrap" : "text-[13px]"}`}
             >
               {showMonth
                 ? `${s.d.toLocaleDateString("en-US", { month: "short" })} ${s.d.getDate()}`
                 : s.d.getDate()}
             </span>
-            <span aria-hidden="true" className="leading-none">
-              {s.kind === "Strength" ? <DumbbellIcon size={17} /> : <RunIcon size={17} />}
+            <span
+              aria-hidden="true"
+              className="leading-none"
+              style={s.done ? undefined : { color: isRest ? "var(--dim)" : s.kind === "Strength" ? "var(--accent)" : "var(--run)" }}
+            >
+              {isRest ? <MoonSmallIcon size={16} /> : s.kind === "Strength" ? <DumbbellIcon size={17} /> : <RunIcon size={17} />}
             </span>
-            <span aria-hidden="true" className="flex h-3.5 items-center justify-center">
-              {s.done ? (
-                <CheckIcon size={11} />
-              ) : s.isToday ? (
-                <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
-              ) : (
-                <span className="h-2 w-2 rounded-full border-[1.5px] border-[var(--dim)] opacity-60" />
-              )}
-            </span>
+            {isRest ? (
+              <span aria-hidden="true" className="flex h-3.5 items-center justify-center text-[9px] font-extrabold tracking-wide uppercase">
+                Rest
+              </span>
+            ) : (
+              <span aria-hidden="true" className="flex h-3.5 items-center justify-center">
+                {s.done ? (
+                  <CheckIcon size={11} />
+                ) : s.isToday ? (
+                  <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                ) : (
+                  <span className="h-2 w-2 rounded-full border-[1.5px] border-[var(--dim)] opacity-60" />
+                )}
+              </span>
+            )}
           </button>
           );
         })}
       </div>
+      {drag && (
+        <>
+          <p className="sr-only" role="status">
+            {drag.overKey && drag.overKey !== drag.key
+              ? `Release to swap ${drag.title} with ${weekdayLong(drag.overKey)}`
+              : `Dragging ${drag.title} — move onto another day to swap`}
+          </p>
+          <div aria-hidden="true" className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] py-2 pr-3.5 pl-3 shadow-lg" style={{ left: drag.x, top: drag.y, transform: "translate(-50%, -150%)" }}>
+            <span className="text-[var(--accent)]"><SwapIcon /></span>
+            <span className="text-[13px] font-bold whitespace-nowrap text-[var(--text)]">
+              {weekdayLong(drag.key).slice(0, 3)} · {drag.title}
+              {drag.overKey && drag.overKey !== drag.key && (
+                <span className="font-semibold text-[var(--accent-dim)]"> → {weekdayLong(drag.overKey).slice(0, 3)}</span>
+              )}
+            </span>
+          </div>
+        </>
+      )}
       <div
         className="mt-3 flex gap-1.5"
         role="img"
         aria-label={`${doneCount} of ${total} sessions completed this week`}
       >
-        {slots.map((s) => (
+        {trainingSlots.map((s) => (
           <span
             key={s.key}
             className="h-2.5 flex-1 rounded-full"
@@ -2777,7 +3523,7 @@ function WeekProgressCard({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--done-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--done-dim)]">
             <CheckIcon size={11} /> Week complete
           </span>
-        ) : isCurrentWeek && nextUp?.dayPlan ? (
+        ) : isCurrentWeek && nextUp ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[11px] font-bold text-[var(--text)]">
             <span style={{ color: nextUp.kind === "Strength" ? "var(--accent)" : "var(--run)" }}>
               {nextUp.kind === "Strength" ? <DumbbellIcon size={12} /> : <RunIcon size={12} />}
@@ -2832,7 +3578,6 @@ function WeekProgressCard({
     </section>
   );
 }
-
 // ---------- zoom levels: week and program ----------
 // The tracker is navigated by zoom, not by a calendar strip. Day is the
 // default. One step back is the Week view (seven day cards, tap to open
@@ -2840,13 +3585,13 @@ function WeekProgressCard({
 // (the 12 weeks of the cycle). A day swap exchanges two days' sessions:
 // nothing is dropped or duplicated, so no session is ever lost. The
 // two days can be in the same week or in different weeks — a session
-// that slips past Sunday rolls over by swapping with a day (often the
+// that slips past Saturday rolls over by swapping with a day (often the
 // rest day) in the next week, and a sore Monday can trade with a later
 // day in its own week or beyond. Across the weeks involved the program
 // still holds its 3 strength days per week; a single week can sit at 2
 // or 4 while a session is rolled. The only warning is a pairing one:
 // squat day and deadlift day are the two heavy lower days, and putting
-// them back to back (including across a Sunday–Monday boundary) is
+// them back to back (including across a Saturday–Sunday boundary) is
 // flagged before the swap goes through.
 
 type AssignmentMap = Map<string, number>;
@@ -2866,33 +3611,40 @@ function isHeavyLowerTemplate(dayIndex: number): boolean {
 // The session title that runs on a date when it carries the given
 // template day: the title comes from that date's own week plan, so a
 // session rolled into next week takes next week's version of the day.
-function planTitleFor(dateKey: string, templateIdx: number, startDate: string): string {
+function planTitleFor(
+  dateKey: string,
+  templateIdx: number,
+  startDate: string,
+  blockLength: BlockLength = 12,
+): string {
   if (templateIdx > 4) return "Mobility & Recovery";
-  const wp = getWeekPlan(positionFor(dateKey, startDate).week);
+  const pos = positionFor(dateKey, startDate, blockLength);
+  const wp = getWeekPlan(pos.week, pos.cycle, blockLength);
   return wp[templateIdx]?.title ?? "Workout";
 }
 
 // Adjacent pairs whose assigned template days are both heavy lower
-// days (squat / deadlift back to back). Checks the Mon–Sun week plus
-// the Sunday → next Monday boundary, since cross-week swaps and
+// days (squat / deadlift back to back). Checks the Sun–Sat week plus
+// the Saturday → next Sunday boundary, since cross-week swaps and
 // rollovers can put the pair across it.
 function heavyPairs(
-  monday: Date,
+  weekStart: Date,
   map: AssignmentMap,
   startDate: string,
+  blockLength: BlockLength = 12,
 ): { aKey: string; bKey: string; aTitle: string; bTitle: string }[] {
   const pairs: { aKey: string; bKey: string; aTitle: string; bTitle: string }[] = [];
   for (let i = 0; i < 7; i++) {
-    const aKey = toKey(addDays(monday, i));
-    const bKey = toKey(addDays(monday, i + 1));
+    const aKey = toKey(addDays(weekStart, i));
+    const bKey = toKey(addDays(weekStart, i + 1));
     const aIdx = assignedIndexFor(map, aKey);
     const bIdx = assignedIndexFor(map, bKey);
     if (isHeavyLowerTemplate(aIdx) && isHeavyLowerTemplate(bIdx)) {
       pairs.push({
         aKey,
         bKey,
-        aTitle: planTitleFor(aKey, aIdx, startDate),
-        bTitle: planTitleFor(bKey, bIdx, startDate),
+        aTitle: planTitleFor(aKey, aIdx, startDate, blockLength),
+        bTitle: planTitleFor(bKey, bIdx, startDate, blockLength),
       });
     }
   }
@@ -2901,6 +3653,118 @@ function heavyPairs(
 
 function weekdayLong(key: string): string {
   return parseKey(key).toLocaleDateString("en-US", { weekday: "long" });
+}
+
+// One shared day-exchange path for every surface that moves days: the
+// Week view rows and the day view's "This week" card slots both call
+// attemptSwap, so the swapDays action, the session retitling, and the
+// squat/deadlift back-to-back warning behave identically in both.
+function useDaySwap(
+  assignments: AssignmentMap,
+  startDate: string,
+  blockLength: BlockLength,
+  onSwapped?: () => void,
+) {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState<{
+    aKey: string;
+    bKey: string;
+    warning: string;
+  } | null>(null);
+  const [swapError, setSwapError] = useState<string | null>(null);
+
+  const swap = useMutation({
+    mutationFn: async (p: { dateA: string; dateB: string; titleA: string; titleB: string }) =>
+      await api.swapDays(p),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+      setPending(null);
+      setSwapError(null);
+      onSwapped?.();
+    },
+    onError: (e) => setSwapError(e instanceof Error ? e.message : "Swap failed. Try again."),
+  });
+
+  function doSwap(aKey: string, bKey: string) {
+    // Titles are what each date will run after the exchange, taken
+    // from each date's own week plan (a rolled session takes the
+    // receiving week's version of the day).
+    const aIdx = assignedIndexFor(assignments, aKey);
+    const bIdx = assignedIndexFor(assignments, bKey);
+    swap.mutate({
+      dateA: aKey,
+      dateB: bKey,
+      titleA: planTitleFor(aKey, bIdx, startDate, blockLength),
+      titleB: planTitleFor(bKey, aIdx, startDate, blockLength),
+    });
+  }
+
+  // If the exchange would put squat and deadlift back to back in
+  // either Sun–Sat week it touches (boundary included), it pauses on
+  // the warning instead of saving.
+  function attemptSwap(srcKey: string, targetKey: string) {
+    if (srcKey === targetKey) return;
+    const next = new Map(assignments);
+    const srcIdx = assignedIndexFor(next, srcKey);
+    const tgtIdx = assignedIndexFor(next, targetKey);
+    next.set(srcKey, tgtIdx);
+    next.set(targetKey, srcIdx);
+    const seenPairs = new Set<string>();
+    const pairs = [
+      ...heavyPairs(weekStartOf(parseKey(srcKey)), next, startDate, blockLength),
+      ...heavyPairs(weekStartOf(parseKey(targetKey)), next, startDate, blockLength),
+    ].filter((p) => {
+      const id = `${p.aKey}|${p.bKey}`;
+      if (seenPairs.has(id)) return false;
+      seenPairs.add(id);
+      return true;
+    });
+    const p = pairs[0];
+    if (p) {
+      setPending({
+        aKey: srcKey,
+        bKey: targetKey,
+        warning: `That puts ${p.aTitle} on ${weekdayLong(p.aKey)} and ${p.bTitle} on ${weekdayLong(p.bKey)}: two heavy lower days in a row, no day between. Hard on the legs with no recovery day.`,
+      });
+      return;
+    }
+    doSwap(srcKey, targetKey);
+  }
+
+  return {
+    attemptSwap,
+    pending,
+    swapError,
+    isSwapping: swap.isPending,
+    confirmPending: () => {
+      if (pending) doSwap(pending.aKey, pending.bKey);
+    },
+    cancelPending: () => setPending(null),
+    setSwapError,
+  };
+}
+
+function SwapWarning({
+  warning,
+  isSwapping,
+  onConfirm,
+  onCancel,
+}: {
+  warning: string;
+  isSwapping: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mb-3 rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-3 shadow-sm">
+      <p className="flex items-center gap-2 text-sm font-bold text-[var(--text)]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">!</span> Back-to-back heavies</p>
+      <p className="mt-1.5 text-[13px] leading-snug text-[var(--dim)]">{warning}</p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={onConfirm} disabled={isSwapping} className="flex-1 rounded-full bg-[var(--accent)] px-4 py-2.5 font-display text-sm font-bold text-[var(--accent-ink)] disabled:opacity-50">Swap anyway</button>
+        <button type="button" onClick={onCancel} className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-display text-sm font-bold text-[var(--text)]">Cancel</button>
+      </div>
+    </div>
+  );
 }
 
 // ---------- week stats ----------
@@ -2957,19 +3821,19 @@ interface WeekStats {
 
 function computeWeekStats(
   sessions: Session[],
-  monday: Date,
+  weekStart: Date,
   assignments: AssignmentMap,
 ): WeekStats {
-  const startKey = toKey(monday);
-  const endKey = toKey(addDays(monday, 7));
-  const prevStartKey = toKey(addDays(monday, -7));
+  const startKey = toKey(weekStart);
+  const endKey = toKey(addDays(weekStart, 7));
+  const prevStartKey = toKey(addDays(weekStart, -7));
   const inRange = (date: string, from: string, to: string) =>
     date >= from && date < to;
 
   let strengthPlanned = 0;
   let runPlanned = 0;
   for (let i = 0; i < 7; i++) {
-    const idx = assignedIndexFor(assignments, toKey(addDays(monday, i)));
+    const idx = assignedIndexFor(assignments, toKey(addDays(weekStart, i)));
     if (isStrengthTemplate(idx)) strengthPlanned += 1;
     else if (idx <= 4) runPlanned += 1;
   }
@@ -3291,43 +4155,50 @@ function WeekStatsView({
 }
 
 function WeekView({
-  monday,
+  weekStart,
   pos,
   weekPlan,
   sessions,
   adhoc,
   assignments,
   startDate,
+  blockLength,
   onOpenDay,
   onShiftWeek,
 }: {
-  monday: Date;
+  weekStart: Date;
   pos: Pos;
   weekPlan: DayPlan[];
   sessions: Session[];
   adhoc: Adhoc[];
   assignments: AssignmentMap;
   startDate: string;
+  blockLength: BlockLength;
   onOpenDay: (key: string) => void;
   onShiftWeek: (dir: 1 | -1) => void;
 }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
   const today = todayKey();
-  const phase = phaseForWeek(pos.week);
+  const phase = phaseForWeek(pos.week, pos.cycle, blockLength);
 
+  // Sunday first, Saturday last. calendarIndex is the date's own
+  // weekday template (Mon = 0 … Sun = 6); assigned is what actually
+  // runs there after swaps.
   const days = Array.from({ length: 7 }, (_, i) => {
-    const key = toKey(addDays(monday, i));
+    const date = addDays(weekStart, i);
+    const key = toKey(date);
+    const calendarIndex = dayIndexOf(date);
     const assigned = assignedIndexFor(assignments, key);
     const isRest = assigned > 4;
-    const plan = isRest ? getRestDayPlan(i) : (weekPlan[assigned] ?? weekPlan[i]);
+    const plan = isRest ? getRestDayPlan(assigned) : (weekPlan[assigned] ?? weekPlan[calendarIndex]);
     return {
       key,
-      date: addDays(monday, i),
-      calendarIndex: i,
+      date,
+      calendarIndex,
       assigned,
       isRest,
-      swapped: assigned !== i,
+      swapped: assigned !== calendarIndex,
       plan,
       adhoc: adhoc.filter((a) => a.date === key),
       done: sessions.find((s) => s.date === key)?.status === "completed",
@@ -3337,15 +4208,15 @@ function WeekView({
   });
   const strengthCount = days.filter((d) => d.plan && isStrengthTemplate(d.assigned)).length;
   const anySwapped = days.some((d) => d.swapped);
-  const pairsNow = heavyPairs(monday, assignments, startDate);
+  const pairsNow = heavyPairs(weekStart, assignments, startDate, blockLength);
 
   // The week's numbers: what was logged, the top lifts, new bests, how
   // it compares to last week, and (for the current week) what is left.
   const stats = useMemo(
-    () => computeWeekStats(sessions, monday, assignments),
-    [sessions, monday, assignments],
+    () => computeWeekStats(sessions, weekStart, assignments),
+    [sessions, weekStart, assignments],
   );
-  const isCurrentWeek = toKey(monday) === toKey(mondayOf(new Date()));
+  const isCurrentWeek = toKey(weekStart) === toKey(weekStartOf(new Date()));
   const remaining = isCurrentWeek
     ? days
         .filter((d) => !d.isRest && !d.done && d.key >= today)
@@ -3369,31 +4240,15 @@ function WeekView({
     title: string;
     assigned: number;
   } | null>(null);
-  const [pending, setPending] = useState<{
-    aKey: string;
-    bKey: string;
-    warning: string;
-  } | null>(null);
-  const [swapError, setSwapError] = useState<string | null>(null);
-
-  const swap = useMutation({
-    mutationFn: async (p: { dateA: string; dateB: string; titleA: string; titleB: string }) =>
-      await api.swapDays(p),
-    onSuccess: () => {
-      invalidate();
-      setSource(null);
-      setPending(null);
-      setSwapError(null);
-    },
-    onError: (e) => setSwapError(e instanceof Error ? e.message : "Swap failed. Try again."),
-  });
+  const { attemptSwap, pending, swapError, isSwapping, confirmPending, cancelPending, setSwapError } =
+    useDaySwap(assignments, startDate, blockLength, () => setSource(null));
 
   const clearSwaps = useMutation({
     mutationFn: async () => {
       const entries = days.map((d) => ({
         date: d.key,
         dayIndex: d.calendarIndex,
-        title: planTitleFor(d.key, d.calendarIndex, startDate),
+        title: planTitleFor(d.key, d.calendarIndex, startDate, blockLength),
       }));
       // Cross-week exchanges have a counterpart date in another week;
       // reset it too, or the exchange would be half-undone and a
@@ -3411,7 +4266,7 @@ function WeekView({
             entries.push({
               date: otherKey,
               dayIndex: otherCal,
-              title: planTitleFor(otherKey, otherCal, startDate),
+              title: planTitleFor(otherKey, otherCal, startDate, blockLength),
             });
           }
         }
@@ -3421,67 +4276,19 @@ function WeekView({
     onSuccess: () => {
       invalidate();
       setSource(null);
-      setPending(null);
+      cancelPending();
       setSwapError(null);
     },
     onError: (e) => setSwapError(e instanceof Error ? e.message : "Could not reset the week. Try again."),
   });
 
-  function doSwap(aKey: string, bKey: string) {
-    // Titles are what each date will run after the exchange, taken
-    // from each date's own week plan (a rolled session takes the
-    // receiving week's version of the day).
-    const aIdx = assignedIndexFor(assignments, aKey);
-    const bIdx = assignedIndexFor(assignments, bKey);
-    swap.mutate({
-      dateA: aKey,
-      dateB: bKey,
-      titleA: planTitleFor(aKey, bIdx, startDate),
-      titleB: planTitleFor(bKey, aIdx, startDate),
-    });
-  }
-
-  // One exchange attempt, shared by the tap flow (pick a day, tap a
-  // target) and drag-and-drop (drop a day onto another). If the
-  // exchange would put squat and deadlift back to back in either week
-  // it touches, it pauses on the warning instead of saving.
-  function attemptSwap(srcKey: string, targetKey: string) {
-    if (srcKey === targetKey) {
-      setSource(null);
-      return;
-    }
-    // What the assignments would look like after the exchange.
-    const next = new Map(assignments);
-    const srcIdx = assignedIndexFor(next, srcKey);
-    const tgtIdx = assignedIndexFor(next, targetKey);
-    next.set(srcKey, tgtIdx);
-    next.set(targetKey, srcIdx);
-    // Check both weeks the exchange touches (plus the Sunday–Monday
-    // boundary inside each check) for a heavy-lower pair.
-    const seenPairs = new Set<string>();
-    const pairs = [
-      ...heavyPairs(mondayOf(parseKey(srcKey)), next, startDate),
-      ...heavyPairs(mondayOf(parseKey(targetKey)), next, startDate),
-    ].filter((p) => {
-      const id = `${p.aKey}|${p.bKey}`;
-      if (seenPairs.has(id)) return false;
-      seenPairs.add(id);
-      return true;
-    });
-    const p = pairs[0];
-    if (p) {
-      setPending({
-        aKey: srcKey,
-        bKey: targetKey,
-        warning: `That puts ${p.aTitle} on ${weekdayLong(p.aKey)} and ${p.bTitle} on ${weekdayLong(p.bKey)}: two heavy lower days in a row, no day between. Hard on the legs with no recovery day.`,
-      });
-      return;
-    }
-    doSwap(srcKey, targetKey);
-  }
 
   function pickTarget(targetKey: string) {
     if (!source) return;
+    if (source.key === targetKey) {
+      setSource(null);
+      return;
+    }
     attemptSwap(source.key, targetKey);
   }
 
@@ -3523,7 +4330,7 @@ function WeekView({
     d: (typeof days)[number],
   ) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (pending || swap.isPending) return;
+    if (pending || isSwapping) return;
     dragRef.current = {
       pointerId: e.pointerId,
       key: d.key,
@@ -3591,7 +4398,7 @@ function WeekView({
         <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)]"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--text)] text-[9px] text-[var(--surface)]">→</span> Tap day to open</span>
         <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)]"><span className="text-[var(--accent)]"><GripIcon /></span> Drag a day to swap</span>
         <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)]"><span className="font-display text-sm leading-none font-extrabold">‹ ›</span> Other week</span>
-        <span className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-2 py-1.5 text-[11px] font-semibold text-[var(--dim)]"><MoonSmallIcon size={12} /> Weekends count</span>
+        <span className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-2 py-1.5 text-[11px] font-semibold text-[var(--dim)]"><MoonSmallIcon size={12} /> Sun–Sat week</span>
         {strengthCount !== 3 && (
           <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 dark:bg-amber-900/30 dark:text-amber-200" role="status">
             <DumbbellIcon size={12} /> {strengthCount} {strengthCount < 3 ? `· ${3 - strengthCount} rolled out →` : `· ${strengthCount - 3} rolled in ←`}
@@ -3611,14 +4418,15 @@ function WeekView({
       )}
 
       {pending && (
-        <div className="mb-3 rounded-2xl border-2 border-[var(--accent)] bg-[var(--surface)] p-3 shadow-sm">
-          <p className="flex items-center gap-2 text-sm font-bold text-[var(--text)]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">!</span> Back-to-back heavies</p>
-          <p className="mt-1.5 text-[13px] leading-snug text-[var(--dim)]">{pending.warning}</p>
-          <div className="mt-3 flex gap-2">
-            <button type="button" onClick={() => doSwap(pending.aKey, pending.bKey)} disabled={swap.isPending} className="flex-1 rounded-full bg-[var(--accent)] px-4 py-2.5 font-display text-sm font-bold text-[var(--accent-ink)] disabled:opacity-50">Swap anyway</button>
-            <button type="button" onClick={() => { setPending(null); setSource(null); }} className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-display text-sm font-bold text-[var(--text)]">Cancel</button>
-          </div>
-        </div>
+        <SwapWarning
+          warning={pending.warning}
+          isSwapping={isSwapping}
+          onConfirm={confirmPending}
+          onCancel={() => {
+            cancelPending();
+            setSource(null);
+          }}
+        />
       )}
 
       {swapError && <p className="mb-3 rounded-xl border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{swapError}</p>}
@@ -3728,56 +4536,74 @@ function ProgramZoomView({
   startDate,
   currentPos,
   sessions,
+  blockLength,
   onOpenWeek,
 }: {
   startDate: string;
   currentPos: Pos;
   sessions: Session[];
-  onOpenWeek: (mondayKey: string) => void;
+  blockLength: BlockLength;
+  onOpenWeek: (weekStartKey: string) => void;
 }) {
-  // The 12 weeks of the cycle the user is currently in, Mondays counted
-  // from the program start.
-  const cycleMonday = addDays(mondayOf(parseKey(startDate)), (currentPos.cycle - 1) * 84);
-  const weeks = Array.from({ length: 12 }, (_, i) => {
-    const monday = addDays(cycleMonday, i * 7);
-    const sunday = addDays(monday, 6);
+  // The weeks of the goal block the user is currently in, Sundays
+  // counted from the program start. Blocks repeat and progress,
+  // unbounded; this is one block of 12, 16, or 20 weeks.
+  const cycleWeekStart = addDays(
+    weekStartOf(parseKey(startDate)),
+    (currentPos.cycle - 1) * blockLength * 7,
+  );
+  const weeks = Array.from({ length: blockLength }, (_, i) => {
+    const weekStart = addDays(cycleWeekStart, i * 7);
+    const saturday = addDays(weekStart, 6);
     const doneCount = sessions.filter((s) => {
       if (s.status !== "completed" || s.dayIndex > 4) return false;
       const t = parseKey(s.date).getTime();
-      return t >= monday.getTime() && t <= sunday.getTime();
+      return t >= weekStart.getTime() && t <= saturday.getTime();
     }).length;
     return {
       week: i + 1,
-      monday,
-      mondayKey: toKey(monday),
-      sunday,
-      phase: phaseForWeek(i + 1),
-      deload: isDeloadWeek(i + 1),
+      weekStart,
+      weekStartKey: toKey(weekStart),
+      saturday,
+      phase: phaseForWeek(i + 1, currentPos.cycle, blockLength),
+      deload: isDeloadWeek(i + 1, blockLength),
       isCurrent: currentPos.week === i + 1,
       doneCount,
     };
   });
   const phases: { name: string; range: [number, number]; guidance: string }[] = [
-    { name: "Rebuild", range: [1, 3], guidance: phaseForWeek(1).guidance },
-    { name: "Build", range: [4, 8], guidance: phaseForWeek(5).guidance },
-    { name: "Peak to 10K", range: [9, 12], guidance: phaseForWeek(10).guidance },
+    {
+      name: currentPos.cycle <= 1 ? "Rebuild" : "Base",
+      range: [1, 3],
+      guidance: phaseForWeek(1, currentPos.cycle, blockLength).guidance,
+    },
+    {
+      name: "Build",
+      range: [4, blockLength - 4],
+      guidance: phaseForWeek(5, currentPos.cycle, blockLength).guidance,
+    },
+    {
+      name: "Peak & Test",
+      range: [blockLength - 3, blockLength],
+      guidance: phaseForWeek(blockLength - 2, currentPos.cycle, blockLength).guidance,
+    },
   ];
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2" aria-label={`Cycle ${currentPos.cycle}, 12 weeks`}>
-        <span className="font-display text-sm font-extrabold tracking-wide uppercase">Cycle {currentPos.cycle}</span>
+      <div className="mb-4 flex items-center gap-2" aria-label={`Block ${currentPos.cycle}, ${blockLength} weeks, then the next block`}>
+        <span className="font-display text-sm font-extrabold tracking-wide uppercase">Block {currentPos.cycle} · {blockLength} weeks</span>
         <span className="flex gap-1" aria-hidden="true">{phases.map((p) => <span key={p.name} className="rounded-full bg-[var(--surface-alt)] px-2 py-1 text-[10px] font-bold text-[var(--dim)]">{p.name} {p.range[0]}–{p.range[1]}</span>)}</span>
-        <span className="ml-auto rounded-full bg-[var(--done-soft)] px-2 py-1 text-[10px] font-bold text-[var(--done-dim)]">4 · 8 Deload</span>
+        <span className="ml-auto rounded-full bg-[var(--done-soft)] px-2 py-1 text-[10px] font-bold text-[var(--done-dim)]">Deload every 4th</span>
       </div>
       {phases.map((ph) => (
         <section key={ph.name} className="mb-4">
           <h2 className="flex items-baseline gap-2 font-display text-sm font-extrabold tracking-wide uppercase"><span>{ph.name}</span><span className="text-[11px] font-bold text-[var(--dim)]">{ph.range[0]}–{ph.range[1]}</span><span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" /></h2>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {weeks.filter((w) => w.week >= ph.range[0] && w.week <= ph.range[1]).map((w) => (
-              <button key={w.week} type="button" onClick={() => onOpenWeek(w.mondayKey)} aria-label={`Open week ${w.week}${w.isCurrent ? ", this week" : ""}${w.deload ? ", deload week" : ""}, ${w.doneCount} of 5 sessions done`} className={`rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-sm ${w.isCurrent ? "border-2 border-[var(--accent)]" : "border-[var(--border)]"}`}>
+              <button key={w.week} type="button" onClick={() => onOpenWeek(w.weekStartKey)} aria-label={`Open week ${w.week}${w.isCurrent ? ", this week" : ""}${w.deload ? ", deload week" : ""}, ${w.doneCount} of 5 sessions done`} className={`rounded-2xl border bg-[var(--surface)] p-3 text-left shadow-sm ${w.isCurrent ? "border-2 border-[var(--accent)]" : "border-[var(--border)]"}`}>
                 <span className="flex items-start justify-between"><span className="font-display text-[28px] leading-none font-extrabold tabular-nums text-[var(--text)]">{w.week}</span>{w.isCurrent ? <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-4 ring-[var(--accent)]/20" aria-hidden="true" /> : w.deload ? <span className="rounded-full bg-[var(--done-soft)] px-1.5 py-0.5 text-[9px] font-extrabold text-[var(--done-dim)] uppercase">Deload</span> : null}</span>
-                <span className="mt-2 block text-[11px] font-semibold text-[var(--dim)]">{fmtShort(w.mondayKey)} – {fmtShort(toKey(w.sunday))}</span>
+                <span className="mt-2 block text-[11px] font-semibold text-[var(--dim)]">{fmtShort(w.weekStartKey)} – {fmtShort(toKey(w.saturday))}</span>
                 <span className="mt-2 flex gap-1" aria-hidden="true">{Array.from({ length: 5 }).map((_, i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < w.doneCount ? "bg-[var(--done)]" : "bg-[var(--surface-alt)]"}`} />)}</span>
                 <span className="mt-1 block text-[11px] font-bold tabular-nums text-[var(--text)]">{w.doneCount}/5</span>
               </button>
@@ -3821,7 +4647,38 @@ export function App() {
     }
   }, [theme]);
 
-  const startDate = state.data?.startDate ?? "2026-11-30";
+  const startDate = state.data?.startDate ?? "2026-12-06";
+  const blockLength: BlockLength =
+    state.data?.blockLength === 16 || state.data?.blockLength === 20
+      ? state.data.blockLength
+      : 12;
+  const programVersion: ProgramVersion =
+    state.data?.programVersion === 1 ? 1 : 2;
+
+  // Keep the stored comprehensive exercise list in step with the
+  // program template: rebuild it from program.ts and sync it to the
+  // local database whenever its hash differs from the stored one.
+  const queryClient = useQueryClient();
+  const catalogPayload = useMemo(
+    () => buildExerciseCatalog(programVersion),
+    [programVersion],
+  );
+  const catalogState = useQuery({
+    queryKey: ["exercise-catalog"],
+    queryFn: () => api.getExerciseCatalog({}),
+  });
+  const syncCatalog = useMutation({
+    mutationFn: async () => await api.syncExerciseCatalog(catalogPayload),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["exercise-catalog"] }),
+  });
+  const syncCatalogRef = useRef(syncCatalog.mutate);
+  syncCatalogRef.current = syncCatalog.mutate;
+  useEffect(() => {
+    if (catalogState.data && catalogState.data.hash !== catalogPayload.hash) {
+      syncCatalogRef.current();
+    }
+  }, [catalogState.data, catalogPayload.hash]);
 
   useEffect(() => {
     if (state.data && selected === null) {
@@ -4026,9 +4883,9 @@ export function App() {
       { duration: 260, easing: "ease-out" },
     );
   }, [sel, tab, zoom]);
-  const calPos = positionFor(sel, startDate);
-  const weekPlan = getWeekPlan(calPos.week);
-  const monday = mondayOf(parseKey(sel));
+  const calPos = positionFor(sel, startDate, blockLength);
+  const weekPlan = getWeekPlan(calPos.week, calPos.cycle, blockLength, programVersion);
+  const weekStart = weekStartOf(parseKey(sel));
   // Day swaps: the template day that actually runs on the selected date
   // (its own weekday unless a swap moved another day onto it). Sessions
   // are saved against that template day, so a swap moves the workout,
@@ -4038,21 +4895,24 @@ export function App() {
   const plan =
     assigned <= 4 ? (weekPlan[assigned] ?? null) : getRestDayPlan(assigned);
   const session = sessions.find((s) => s.date === sel);
-  const phase = phaseForWeek(calPos.week);
-  // The This Week card lists the week's training days wherever day
-  // swaps and rollovers have placed them, in date order.
-  const weekSlots = Array.from({ length: 7 }, (_, i) => {
-    const key = toKey(addDays(monday, i));
+  const phase = phaseForWeek(calPos.week, calPos.cycle, blockLength);
+  // The This Week card shows all seven days of the Sun–Sat week,
+  // Sunday first: training days wherever swaps have placed them, and
+  // the two rest days labelled Rest.
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const key = toKey(addDays(weekStart, i));
     const a = assignedIndexFor(assignments, key);
-    return { key, d: addDays(monday, i), assigned: a };
-  })
-    .filter((s) => s.assigned <= 4)
-    .map((s) => ({
-      key: s.key,
-      d: s.d,
-      dayPlan: weekPlan[s.assigned],
-      kind: isStrengthTemplate(s.assigned) ? "Strength" : "Run",
-    }));
+    return {
+      key,
+      d: addDays(weekStart, i),
+      assigned: a,
+      dayPlan: a <= 4 ? (weekPlan[a] ?? getRestDayPlan(a)) : getRestDayPlan(a),
+      kind: (a > 4 ? "Rest" : isStrengthTemplate(a) ? "Strength" : "Run") as
+        | "Strength"
+        | "Run"
+        | "Rest",
+    };
+  });
   const swappedFromShort =
     assigned !== calPos.dayIndex
       ? assigned <= 4
@@ -4069,22 +4929,22 @@ export function App() {
         ? toKey(addDays(parseKey(sel), -1))
         : null;
   const dragTitle = dragKey
-    ? planTitleFor(dragKey, assignedIndexFor(assignments, dragKey), startDate)
+    ? planTitleFor(dragKey, assignedIndexFor(assignments, dragKey), startDate, blockLength)
     : "";
 
   const headerTitle =
     tab === "train" && zoom === "week"
       ? `Week ${calPos.week}`
       : tab === "train" && zoom === "program"
-        ? "The 12-Week Cycle"
+        ? "Goal Blocks"
         : plan
           ? plan.title
           : "Rest Day";
   const headerSub =
     tab === "train" && zoom === "week"
-      ? `${fmtShort(toKey(monday))} – ${fmtShort(toKey(addDays(monday, 6)))}`
+      ? `${fmtShort(toKey(weekStart))} – ${fmtShort(toKey(addDays(weekStart, 6)))}`
       : tab === "train" && zoom === "program"
-        ? `Cycle ${calPos.cycle} · Rebuild, Build, Peak`
+        ? `Block ${calPos.cycle} · ${blockLength} weeks, then the next block`
         : `${fmtDate(sel)}${plan ? ` · ${plan.focus}` : ""}${swappedFromShort ? ` · Swapped from ${swappedFromShort}` : ""}`;
 
   return (
@@ -4102,8 +4962,8 @@ export function App() {
             <header className="pb-3 pt-4">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-widest text-[var(--dim)]">
-                  Cycle {pos.cycle} · Week {pos.week} of 12 · {phase.name}
-                  {isDeloadWeek(pos.week) ? " · Deload" : ""}
+                  Block {pos.cycle} · Week {pos.week} of {blockLength} · {phase.name}
+                  {isDeloadWeek(pos.week, blockLength) ? " · Deload" : ""}
                 </p>
                 <button
                   type="button"
@@ -4134,6 +4994,11 @@ export function App() {
                   <p className="mt-1 text-base text-[var(--dim)]">{fmtDate(sel)}</p>
                   {(plan || swappedFromShort) && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
+                      {assigned > 4 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--done-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--done-dim)]">
+                          <MoonSmallIcon size={11} /> Rest day
+                        </span>
+                      )}
                       {plan?.focus
                         .split("·")
                         .map((part) => part.trim())
@@ -4253,10 +5118,13 @@ export function App() {
                     </div>
                   )}
                   <WeekProgressCard
-                    monday={monday}
-                    weekSlots={weekSlots}
+                    weekStart={weekStart}
+                    weekDays={weekDays}
                     sessions={sessions}
                     selectedKey={sel}
+                    assignments={assignments}
+                    startDate={startDate}
+                    blockLength={blockLength}
                     onPick={goToDay}
                   />
 
@@ -4286,7 +5154,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setZoom("program")}
-                    aria-label="Zoom out to all 12 weeks"
+                    aria-label="Zoom out to all weeks in this goal block"
                     className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)]"
                   >
                     <BackIcon /> All weeks
@@ -4301,13 +5169,14 @@ export function App() {
                   </button>
                 </div>
                 <WeekView
-                  monday={monday}
+                  weekStart={weekStart}
                   pos={calPos}
                   weekPlan={weekPlan}
                   sessions={sessions}
                   adhoc={adhoc}
                   assignments={assignments}
                   startDate={startDate}
+                  blockLength={blockLength}
                   onOpenDay={(key) => {
                     goToDay(key);
                     setZoom("day");
@@ -4335,8 +5204,9 @@ export function App() {
                   startDate={startDate}
                   currentPos={calPos}
                   sessions={sessions}
-                  onOpenWeek={(mondayKey) => {
-                    setSelected(mondayKey);
+                  blockLength={blockLength}
+                  onOpenWeek={(weekStartKey) => {
+                    setSelected(weekStartKey);
                     setZoom("week");
                   }}
                 />
@@ -4344,7 +5214,13 @@ export function App() {
             )}
 
             {tab === "history" && <HistoryView sessions={sessions} adhoc={adhoc} startDate={startDate} />}
-            {tab === "program" && <ProgramView startDate={startDate} />}
+            {tab === "program" && (
+              <ProgramView
+                startDate={startDate}
+                blockLength={blockLength}
+                programVersion={programVersion}
+              />
+            )}
           </>
         )}
       </main>
