@@ -2944,8 +2944,9 @@ function ProgramView({
           Hamstrings & Lower Back
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
-          Your hamstrings run tight. Your back sometimes aches. The link
-          between them is not proven. The plan works on both anyway.
+          Hamstring strength at length and trunk endurance are trained
+          together: hinges and Nordics for strength, short stretches to
+          close.
         </p>
         <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[var(--text)]">
           <li>

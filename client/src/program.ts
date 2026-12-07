@@ -2893,7 +2893,7 @@ export const HOW_TO: Record<string, string> = {
   "Side-Lying Hip Abduction": "Lie on your side, hips and shoulders stacked, bottom arm under your head. Keep the top leg straight and slightly behind your body line, toes pointing forward or slightly down. Lift it slowly to about 30–40°, pause, lower over 3 seconds. No rolling back at the pelvis — if your trunk rocks, the range is too big. You should feel the side of the hip (glute med), not the front of the thigh.",
   "Hip Thrust": "Upper back against a bench, barbell or dumbbell across your hip crease (pad it), feet flat about shin-vertical at the top. Drive through your heels, ribs down, and lift until your thighs are parallel and your glutes are fully squeezed — don't arch your lower back to fake the last inches. Lower slowly. The highest glute-max activation of the common hip exercises.",
   "Jump rope": "Small, quick bounces on the balls of your feet, heels barely leaving the floor, rope turning from the wrists. Quiet, springy landings — this is calf and Achilles fast-twitch work, so keep the volume low in the return weeks and stop if landings get loud or sloppy.",
-  "Downhill Repeats — Gentle Grade": "Weeks 5+ only. Find a gentle downhill grade — runnable, not steep. Run down at a controlled, comfortable effort for 30–60 seconds, focusing on quick, quiet steps and letting the quads brake you, then walk back up. A few repeats only: this builds eccentric tolerance for hiking and ski descents, and it is exactly the load that used to bother your knee on descents, so build it gradually and skip it in any week the knee feels off.",
+  "Downhill Repeats — Gentle Grade": "Weeks 5+ only. Find a gentle downhill grade — runnable, not steep. Run down at a controlled, comfortable effort for 30–60 seconds, focusing on quick, quiet steps and letting the quads brake you, then walk back up. A few repeats only: this builds eccentric tolerance for hiking and ski descents, so build it gradually and progress only while form stays controlled.",
   "Easy Run + Strides + Hill Sprints": "Easy conversational running, then strides (20 seconds of smooth acceleration to fast-but-relaxed, walk back), then hill sprints: find a steep-ish hill, sprint up hard for 8 seconds, and walk all the way back down before the next one. Full recovery every rep — the moment a rep slows, you're done. Power work, not conditioning.",
 };
 
@@ -2977,7 +2977,7 @@ export const SCIENCE_BASIS: SciencePrinciple[] = [
   },
   {
     title: "Knee prehab for skiing is strength, not stretching",
-    body: "Ski turns and downhill steps are eccentric braking: muscles lengthening under load. Tired quads late in the day mean a less stable knee. Most non-contact ski ACL tears happen in the final hour. So the knee work is slow eccentrics, single-leg work, lateral work, and calf raises, 2–3 times a week. The holds double as tendon work. Tendons adapt to long holds and heavy slow loading, slower than muscle. Holds need hard effort, around 70% of max, so they progress by load and angle. The goal is delaying fatigue, not treating an injury. There is no active injury here.",
+    body: "Ski turns and downhill steps are eccentric braking: muscles lengthening under load. Tired quads late in the day mean a less stable knee. Most non-contact ski ACL tears happen in the final hour. So the knee work is slow eccentrics, single-leg work, lateral work, and calf raises, 2–3 times a week. The holds double as tendon work. Tendons adapt to long holds and heavy slow loading, slower than muscle. Holds need hard effort, around 70% of max, so they progress by load and angle. The goal is delaying fatigue and building capacity.",
     sources: [
       { label: "Boulder Sports Physio — Ski Season Prep: Knees & Hips", url: "https://www.bouldersportsphysio.com/blog/ski-season-prep-knees-hips" },
       { label: "Preseason alpine conditioning & injury prevention", url: "https://ski-sports.com/strategies-for-preseason-alpine-conditioning-and-injury-prevention-in-seasonal-winter-sports/" },
@@ -2986,7 +2986,7 @@ export const SCIENCE_BASIS: SciencePrinciple[] = [
   },
   {
     title: "Hamstrings: strength at long length beats stretching alone",
-    body: "Stretching raises range, mostly by raising your tolerance to the stretch. 30-second holds work as well as 60. Strength through full range improved flexibility just as much, and does more: RDLs and Nordics each grew hamstrings about 10% in six weeks. Programmes with Nordics roughly halved hamstring injury rates (van Dyk 2019). Stretching alone did not prevent injuries across 25 trials. Tight hamstrings are only weakly linked to back pain. So: hinges and Nordics for strength, short stretches to close.",
+    body: "Stretching raises range, mostly by raising your tolerance to the stretch. 30-second holds work as well as 60. Strength through full range improved flexibility just as much, and does more: RDLs and Nordics each grew hamstrings about 10% in six weeks. Programmes with Nordics roughly halved hamstring injury rates (van Dyk 2019). Stretching alone did not prevent injuries across 25 trials. So: hinges and Nordics for strength, short stretches to close.",
     sources: [
       { label: "Hamstring flexibility — the science", url: "https://getbesthealthinfo.com/mobility/hamstring-flexibility-science/" },
       { label: "How to strengthen your hamstrings (RDLs, Nordics, curls)", url: "https://www.ahumanweb.com/training/how-to-strengthen-your-hamstrings" },
@@ -3114,8 +3114,8 @@ export const HELP_LIST: HelpGroup[] = [
     items: [
       { name: "Nordic hamstring curl", tier: "A/B", helps: "Hamstring injury prevention, ACL support (hamstrings resist tibial slide)", dose: "Start band-assisted / partial-range 1–2 × 3–5, build to 2–3 × 3–6, 2× / week. Petersen's trial: 3.8 vs 13.1 injuries per 100 player-seasons (RR 0.29); meta-analysis RR ≈ 0.49. See the caveat below", where: "Friday Block C as the primary finisher; second dose pickable as a Wednesday swap" },
       { name: "Copenhagen plank", tier: "A", helps: "Groin / adductor strength, ski edge control", dose: "Harøy ladder: Weeks 1–2, 2 × 3–5 / side → Weeks 5–6, 3 × 12–15 → then 1× / week maintenance. 41% fewer groin problems and +35.7% eccentric adductor strength in 8 weeks", where: "Wednesday Block B and the knee block (Mon / Fri)" },
-      { name: "Slow step-down", tier: "B", helps: "Downhill braking, the exact capacity behind knee pain on descents", dose: "4 sec down / 1 sec up. 4-inch step 3 × 8 / side → 6-inch 3 × 10 → 8-inch 3 × 8 with 10–20 lb", where: "Monday Block A and the knee block" },
-      { name: "Wall sit", tier: "B", helps: "Isometric quad endurance in ski stance, patellar tendon loading", dose: "Build 3 × 45 sec toward 90 sec. Also usable before a run or ski day if the knee aches", where: "Rotates through the knee block and the rest-day sheet" },
+      { name: "Slow step-down", tier: "B", helps: "Downhill braking capacity for hiking and ski descents", dose: "4 sec down / 1 sec up. 4-inch step 3 × 8 / side → 6-inch 3 × 10 → 8-inch 3 × 8 with 10–20 lb", where: "Monday Block A and the knee block" },
+      { name: "Wall sit", tier: "B", helps: "Isometric quad endurance in ski stance, patellar tendon loading", dose: "Build 3 × 45 sec toward 90 sec. Also usable before a run or ski day as a primer", where: "Rotates through the knee block and the rest-day sheet" },
       { name: "Calf raises: straight knee AND bent knee", tier: "B", helps: "Gastrocnemius + soleus. The soleus does most of running's stance work", dose: "3 × 10–15 each version, 2-sec up / 3-sec down, heel below the step. Bent knee shifts load to the soleus only modestly, so do both. Standing work grew the gastroc 9–12% in 12 weeks vs under 2% seated", where: "Friday Block B (bent-knee in the swap list) and the knee block" },
       { name: "Isometric holds: Spanish squat, split squat, calf", tier: "B/C", helps: "Quad and Achilles tendon capacity at low joint load", dose: "3 × 30–45 sec / side. Isometrics also gave short-term pain relief in tendon studies, but that evidence is one small study (n = 6). A tool, not the programme", where: "Rotates through the knee block after Block A" },
       { name: "Heavy-slow tempo squat", tier: "A in tendinopathy", helps: "Patellar tendon capacity", dose: "3 sec up / 3 sec down, 3 × 8 at ~10RM, on one squat session in a while. All the heavy-slow trials were in people with tendinopathy. Borrow the tempo, not the diagnosis", where: "An option on Wednesday squat day. Same anchor, slower tempo" },
@@ -3128,7 +3128,7 @@ export const HELP_LIST: HelpGroup[] = [
       { label: "Nordic hamstring curl — in-season dose & trial results", url: "https://fractall.fit/blog/posts/nordic-hamstring-curl-in-season-dose" },
       { label: "Copenhagen adductor — Harøy trial summary", url: "https://bolzn.app/knowledge/adduktoren-leistenschmerzen.en.html" },
       { label: "Ski season prep — protecting your knees (BYLT)", url: "https://www.byltpt.com/blog/ski-season-prep-how-to-protect-your-knees-before-bluewood-opens" },
-      { label: "Hiking downhill knee pain — step-down training plan", url: "https://www.victoryperformancept.com/blog/2026/9/4/hiking-downhill-knee-pain-training-plan" },
+      { label: "Hiking downhill — step-down training plan", url: "https://www.victoryperformancept.com/blog/2026/9/4/hiking-downhill-knee-pain-training-plan" },
       { label: "Exercise prescription for tendinopathy — heavy-slow & isometrics", url: "https://pocketphysio.app/guides/exercise-prescription-for-tendinopathy/" },
       { label: "How to do calf raises — gastroc vs soleus evidence", url: "https://www.ahumanweb.com/training/how-to-do-calf-raises" },
     ],
@@ -3154,20 +3154,20 @@ export const HELP_LIST: HelpGroup[] = [
   {
     title: "Core, carries, balance & mobility",
     intro:
-      "Core here means anti-movement: resist extension, rotation, and side-bending. That is what skiing, climbing, running, and an achy back need. Flexibility is strength at length plus short stretches after training. Stretching alone never prevented injuries in the trials.",
+      "Core here means anti-movement: resist extension, rotation, and side-bending. That is what skiing, climbing, and running need. Flexibility is strength at length plus short stretches after training. Stretching alone never prevented injuries in the trials.",
     items: [
-      { name: "McGill Big 3: curl-up, bird dog, side plank", tier: "B", helps: "Spine-sparing core endurance for the occasional back pain", dose: "Curl-up in short pyramids with 8–10-sec holds; bird dog 3 × 8 / side with 6–8-sec holds; side plank 3 × 15–30 sec / side. Endurance, not max holds, neutral spine", where: "Spread across the Mon / Tue / Wed / Fri core rotations" },
+      { name: "McGill Big 3: curl-up, bird dog, side plank", tier: "B", helps: "Spine-sparing core endurance", dose: "Curl-up in short pyramids with 8–10-sec holds; bird dog 3 × 8 / side with 6–8-sec holds; side plank 3 × 15–30 sec / side. Endurance, not max holds, neutral spine", where: "Spread across the Mon / Tue / Wed / Fri core rotations" },
       { name: "Pallof press", tier: "B", helps: "Anti-rotation. The core quality generic plans miss", dose: "3 × 10 / side, 2-sec hold pressed out", where: "Core rotations on all five days" },
       { name: "Dead bug", tier: "B", helps: "Anti-extension, the safer default when hanging leg raises would aggravate the back", dose: "3 × 8 / side, low back pressed to the floor", where: "Core rotations and warm-ups" },
       { name: "Farmer & suitcase carries", tier: "C", helps: "Grip, trunk under gait, traps, conditioning", dose: "3 × 30–40 m at roughly half bodyweight per hand (the Dan John standard); suitcase 3 × 20–30 m / side", where: "Wed / Thu / Fri core rotations and conditioning medleys" },
       { name: "Single-leg balance & 3-direction reaches", tier: "B", helps: "Proprioception for trails and ski landings", dose: "3 × 30 sec / side, progressing eyes-open → eyes-closed → foam → dynamic. Balance training cut ankle re-sprains 45–60%, and real change takes 6–8 weeks", where: "Mobility rotations (single-leg balance reach) and the knee block" },
-      { name: "Hamstring strength at length + short stretches", tier: "A/B", helps: "Tight hamstrings. Loaded length changes more durably than passive stretching alone", dose: "RDLs / Nordics / slider curls in the strength days, plus 2 × 30–60 sec stretches after training, flat back, never bouncing", where: "Strength days and the closing stretch block on every day" },
+      { name: "Hamstring strength at length + short stretches", tier: "A/B", helps: "Hamstring strength and range. Loaded length changes more durably than passive stretching alone", dose: "RDLs / Nordics / slider curls in the strength days, plus 2 × 30–60 sec stretches after training, flat back, never bouncing", where: "Strength days and the closing stretch block on every day" },
       { name: "Thoracic rotation & ankle dorsiflexion work", tier: "C", helps: "Squat depth, overhead and climbing positions", dose: "Open books / quadruped rotations 2 × 8–10 / side; knee-to-wall 3 × 10 / side", where: "Warm-up mobility rotations on every day" },
       { name: "Sled push / drag", tier: "C", helps: "Conditioning with almost no eccentric load. Fitness without DOMS in a 5-day week", dose: "4–6 × 20–30 m, heavy but moving", where: "Monday and Wednesday conditioning rotations" },
       { name: "Turkish get-up (light)", tier: "C", helps: "Whole-body control, shoulder stability", dose: "2–3 × 3 / side, slow. Skill work, kept light, Weeks 3+", where: "Wednesday core rotation" },
     ],
     sources: [
-      { label: "Training around back pain — McGill Big 3 dosing", url: "https://www.priorityme.com/blog/training-around-back-pain" },
+      { label: "McGill Big 3 dosing", url: "https://www.priorityme.com/blog/training-around-back-pain" },
       { label: "Proprioception exercises — balance progression & re-sprain data", url: "https://www.michiganfootdoctors.com/proprioception-exercises-ankle/" },
       { label: "The essential guide to farmer's walks & loaded carries", url: "https://www.rdellatraining.com/the-essential-guide-to-farmers-walks-and-loaded-carries/" },
       { label: "Stretching routine evidence — timing & dose", url: "https://www.coachcmfit.com/blog/best-stretching-routine-for-flexibility" },
@@ -3194,7 +3194,7 @@ export const HELP_CAVEATS: string[] = [
   "Isometric pain relief for tendons rests on one small study (n = 6, pain 7.0 → 0.0/10) that hasn't replicated reliably. The holds are in for tendon loading and capacity, not as a promised analgesic.",
   "Eastside Athletics publishes its philosophy and session flow (strength, mobility, and rehab fundamentals; mastery and tempo before intensity), but no exercise list, sets and reps, or week-by-week programme. The 'Eastside style' fit here is inferred from that philosophy, not copied from a programme document.",
   "Sex, age, bodyweight, current lifts, climbing grade, and ski level weren't part of the research brief, so every load above is given as % of max, RPE, or bodyweight-relative, never as kilograms to hit.",
-  "The knee picture (occasional pain descending, none at rest) is treated as a patellofemoral-capacity / eccentric-quad gap, the common pattern, with no imaging or diagnosis behind it. The step-down and wall-sit doses are starting points, not prescriptions.",
+  "Step-down and wall-sit work targets eccentric quad capacity for descents. The doses are starting points, not prescriptions.",
 ];
 
 export const REST_DAY_NOTE =
@@ -3218,7 +3218,7 @@ export const PROGRAM_RULES: string[] = [
   "Ski-first in season: ski days are the leg load. Heavy ski weeks run leg volume about half of Build with intensity held, 2 strength days, runs easy. No heavy legs within 48 hours before skiing, or 72 hours after a multi-day trip. Swap the day, do not stack it. Arms can still progress.",
   "Tendon work rides inside the normal work: holds rotate through the knee block, calf raises hold 2 seconds at the top, slow eccentrics load tendons heavy and slow. Tendons adapt slower than muscle. Add time first, then load. Never bounce a hold.",
   "The knee work builds strength for skiing and descents. It is not rehab. Swelling, locking, giving way, or soreness past a day or two: see a physio.",
-  "Tight hamstrings and an achy back may be linked. That is not proven, and the plan does not claim it. Hinges build hamstring strength through range, back flat. Stretches close every session.",
+  "Hinges and Nordics build hamstring strength through range, back flat. Short stretches close every session.",
   "Back pain with pain below the knee, numbness, leg weakness, bladder or bowel changes, a fall, fever, or unexplained weight loss is not a training problem. Get checked promptly.",
   "Prehab pain rule: 3/10 or under during the work, and no worse the next morning. Worse next day? Less load or less range next time.",
   "Finger work progresses slowest. Dead hangs and easy holds first. Hangboard from Week 4, easy repeaters only, and only if you climb regularly. No max hangs, no full crimps, no campus board this block. A climbing session replaces the Wednesday grip slot.",
