@@ -20,6 +20,18 @@ because it was mentioned. The full rule is in
 and [../../RESEARCH.md](../../RESEARCH.md) ("How an agent selects
 and builds a program — analysis first").
 
+**Check online — do not rely only on this research.** These
+reports were researched in November–December 2026 and may go
+stale. They are a starting point and an audit method, not the
+sole authority. When building a program, search the web for
+current, primary sources on the person's goals, issues, and
+exercise types, and verify every dose, progression, and safety
+rule against up-to-date sources. If an online source conflicts
+with a report here, prefer the newer / stronger primary source,
+note the conflict in the written analysis, and explain the
+choice. Cite only sources actually found; do not invent sources
+or URLs.
+
 - [Athlete workout planning science](athlete-workout-planning-science/report.md)
 - [Comprehensive full-body plans and arms](comprehensive-full-body-plans-and-arms/report.md)
 - [Different workout types](different-workout-types/report.md)

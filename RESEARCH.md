@@ -77,6 +77,18 @@ Analyse the person's goals against the reports above and write
 the analysis in plain words, citing the report each claim comes
 from. It must cover, at minimum:
 
+- **Check online — do not rely only on the included research.**
+  The reports above were researched in November–December 2026
+  and may go stale. They are a starting point and an audit
+  method, not the sole authority. Search the web for current,
+  primary sources on the person's goals, issues, and exercise
+  types, and verify every dose, progression, and safety rule
+  against up-to-date sources — not just against the included
+  reports. If an online source conflicts with the included
+  research, prefer the newer / stronger primary source, note the
+  conflict in the written analysis, and explain the choice. Cite
+  only sources actually found; do not invent sources or URLs.
+
 - **Whole-body audit.** From `getExerciseCatalog`, count every
   muscle group in direct vs indirect (fractional) sets per week
   in representative Build weeks — chest, front / side / rear
@@ -166,6 +178,11 @@ from. It must cover, at minimum:
   not go in.
 - No program given before the Step 2 analysis is written down.
   If the analysis is missing, the routine is missing too.
+- Never rely solely on the included research. The reports are
+  dated November–December 2026; check online for current primary
+  sources, and if they conflict with the included research,
+  prefer the newer / stronger primary source and note the
+  conflict. Cite only sources actually found.
 
 ### Ongoing, not an afterthought
 

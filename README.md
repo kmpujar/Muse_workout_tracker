@@ -62,6 +62,17 @@ in plain words, citing the report each claim comes from:
   [`docs/research/program-science-check/report.md`](docs/research/program-science-check/report.md),
   [`docs/research/ski-strength-mobility-carving/report.md`](docs/research/ski-strength-mobility-carving/report.md)
   and [`docs/research/ski-workouts-and-dryland/report.md`](docs/research/ski-workouts-and-dryland/report.md).
+- **Check online — do not rely only on the included research.**
+  The reports in [`docs/research/`](docs/research/) were researched
+  in November–December 2026 and may go stale. They are a starting
+  point and an audit method, not the sole authority. Search the web
+  for current, primary sources on the person's goals, issues, and
+  exercise types, and verify every dose, progression, and safety
+  rule against up-to-date sources — not just against the included
+  reports. If an online source conflicts with the included
+  research, prefer the newer / stronger primary source, note the
+  conflict in the written analysis, and explain the choice. Cite
+  only sources actually found; do not invent sources or URLs.
 - **Gaps and conflicts between goals.** Name them out loud:
   ski readiness now vs a 10K later, climbing grip vs heavy
   deadlifts in the same week, three goals competing for the same

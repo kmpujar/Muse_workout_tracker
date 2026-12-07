@@ -46,6 +46,15 @@ analysis against `docs/research/` (whole-body audit, science
 check, gaps and conflicts between goals) written down with its
 sources, and only then the personalised routine from the exercise
 database. No template-picking, no exercise added just because it
-was mentioned. Full rule: README.md ("How the program is
+was mentioned. **Check online, too:** the included research was
+researched in November–December 2026 and may go stale — it is a
+starting point and an audit method, not the sole authority.
+Search the web for current, primary sources on the person's
+goals, issues, and exercise types, verify doses, progressions,
+and safety guidance against up-to-date sources, and if an online
+source conflicts with the included research, prefer the newer /
+stronger primary source, note the conflict, and explain the
+choice. Cite only sources actually found; do not invent sources
+or URLs. Full rule: README.md ("How the program is
 selected") and RESEARCH.md ("How an agent selects and builds a
 program — analysis first").
