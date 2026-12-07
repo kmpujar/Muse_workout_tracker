@@ -1,0 +1,119 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-display: "Archivo", system-ui, sans-serif;
+}
+
+/* Warm light theme by default (HCI brief, Nov 2026: light mode wins on
+   acuity for normal vision; warm off-white avoids the glare of pure white).
+   One energetic accent — burnt-orange terracotta — used sparingly for the
+   primary action, progress fill, and today's marker. "Done" is a muted
+   sage, always paired with a checkmark and a label, never colour alone.
+   Missed/rest is warm grey, never red. Dark mode is an opt-in toggle
+   (data-theme="dark"): warm charcoal, never pure black, softened accent. */
+:root {
+  color-scheme: light;
+  --bg: #faf7f1;
+  --surface: #fffdf8;
+  --surface-alt: #f0e9db;
+  --text: #211d19;
+  --dim: #6b6259;
+  --border: #e2d9c6;
+  --accent: #c25427;
+  --accent-ink: #fff8ee;
+  --accent-dim: #9c4416;
+  --done: #3e7a5e;
+  --done-ink: #ffffff;
+  --done-dim: #2f6249;
+  --done-soft: #e3eee6;
+  --run: #2f6f6a;
+  --danger: #b03a2e;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #211d18;
+  --surface: #2b2620;
+  --surface-alt: #3a342b;
+  --text: #f2ead9;
+  --dim: #c6bba6;
+  --border: #4c4436;
+  --accent: #de7a45;
+  --accent-ink: #2a170b;
+  --accent-dim: #efa87e;
+  --done: #6fa98c;
+  --done-ink: #14231b;
+  --done-dim: #93c7ab;
+  --done-soft: #31402f;
+  --run: #7fb8b1;
+  --danger: #f0a37e;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Phone tap targets: at least 32px tall (primary controls are sized
+   44px+ in the components themselves, per platform guidance). */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+  /* No horizontal rubber-banding of the whole page: a sideways drag
+     in the day view is a day change, never a page pan (the dark strip
+     beside the sheet in the old drag-the-sheet swipe came from the
+     webview panning into its own background). */
+  html, body {
+    overscroll-behavior-x: none;
+  }
+}
+
+/* Celebration is a short fill, never a show: cap motion at ~300ms and
+   make it instant for users who ask for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Completion motion, per the HCI brief: a completed set pops once, a
+   finished block fades its Done chip in. Nothing loops, nothing flies.
+   The reduced-motion block above makes all of it instant on request. */
+@keyframes wt-pop {
+  0% { transform: scale(0.55); }
+  55% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@keyframes wt-done-in {
+  from { opacity: 0; transform: translateY(3px) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+.anim-pop { animation: wt-pop 0.28s ease-out; }
+.anim-done-in { animation: wt-done-in 0.3s ease-out; }
