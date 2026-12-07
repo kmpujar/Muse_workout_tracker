@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
-  estimate1Rm,
-  formatTestValue,
-  nextBlockAdvice,
-  parseRepRange,
-  parseTestValue,
-  planLifeAdjustment,
-  readinessAdjustment,
-  suggestNext,
-  testDeltaPct,
-  testDue,
+estimate1Rm,
+formatTestValue,
+nextBlockAdvice,
+parseRepRange,
+parseTestValue,
+planLifeAdjustment,
+readinessAdjustment,
+suggestNext,
+testDeltaPct,
+testDue,
 } from "./coaching";
 
 const sets = (w: number, r: number, n = 3): { w: string; r: string; d: boolean }[] =>
@@ -20,6 +20,15 @@ describe("parseRepRange", () => {
   test("range with hyphen", () => expect(parseRepRange("3 × 8-12")).toEqual({ low: 8, high: 12 }));
   test("fixed reps", () => expect(parseRepRange("2 × 10")).toEqual({ low: 10, high: 10 }));
   test("timed prescription returns null", () => expect(parseRepRange("2 × 45 sec")).toBeNull());
+  // The program's own format: rounds on the block, bare reps on the slot.
+  test("bare reps", () => expect(parseRepRange("8 reps")).toEqual({ low: 8, high: 8 }));
+  test("bare rep range", () => expect(parseRepRange("8–12 reps")).toEqual({ low: 8, high: 12 }));
+  test("per-side reps", () => expect(parseRepRange("8 / side")).toEqual({ low: 8, high: 8 }));
+  test("reps with tempo cue", () => expect(parseRepRange("8 reps, 3 sec down")).toEqual({ low: 8, high: 8 }));
+  test("timed hold returns null", () => expect(parseRepRange("20–30 sec / side")).toBeNull());
+  test("run returns null", () => expect(parseRepRange("3 miles, easy")).toBeNull());
+  test("strides return null", () =>
+    expect(parseRepRange("20 min easy, then 4 × 20-sec strides")).toBeNull());
 });
 
 describe("suggestNext — double progression", () => {

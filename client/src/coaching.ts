@@ -94,14 +94,28 @@ function roundToNearest(weight: number, step: number): number {
 }
 
 /**
- * Parse a rep range from a prescription like "3 × 8–12", "3 × 8-12",
- * "2 × 10" or "3 × 8 / side". Returns null for timed prescriptions
- * ("2 × 45 sec") and for prescriptions with no rep count.
+ * Parse a rep range from a prescription. The program writes reps two
+ * ways: "3 × 8–12" (sets × reps) and bare reps with the rounds held
+ * separately on the block — "8 reps", "8–12 reps", "8 / side",
+ * "5 reps, 3 sec down". Returns null for timed / distance work
+ * ("2 × 45 sec", "20–30 sec / side", "3 miles, easy",
+ * "20 min easy, then 4 × 20-sec strides").
  */
 export function parseRepRange(prescription: string): { low: number; high: number } | null {
-  if (/sec|min/.test(prescription)) return null;
-  const m = prescription.match(/×\s*(\d+)\s*(?:[–\-]\s*(\d+))?/);
+  const p = prescription.trim();
+  // Bare reps first: a leading rep count is unambiguous even when a
+  // tempo cue follows ("8 reps, 3 sec down" is reps, not a hold).
+  const bare = p.match(/^(\d+)\s*(?:[–\-]\s*(\d+))?\s*(?:reps\b|\/\s*side\b)/);
+  if (bare) {
+    const low = Number(bare[1]);
+    const high = bare[2] ? Number(bare[2]) : low;
+    return Number.isFinite(low) && low > 0 && high >= low ? { low, high } : null;
+  }
+  const m = p.match(/×\s*(\d+)\s*(?:[–\-]\s*(\d+))?/);
   if (!m) return null;
+  // "4 × 20-sec strides" / "4 × 4 min" / "5 × 800 m" are not reps.
+  const after = p.slice((m.index ?? 0) + m[0].length);
+  if (/^\s*-?\s*(sec|min|m\b|miles?\b)/.test(after)) return null;
   const low = Number(m[1]);
   const high = m[2] ? Number(m[2]) : low;
   if (!Number.isFinite(low) || low <= 0 || high < low) return null;
