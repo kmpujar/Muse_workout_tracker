@@ -7,6 +7,117 @@ not one hard-coded routine for everyone. Your routine is built
 for you, from your goals, your issues, your training days, your
 experience, and your music taste.
 
+## How the program is selected — read this before building anything
+
+**No program is given until the analysis is done.** That is the
+rule this repo was built on, and a friend's Muse must follow it
+exactly. It is what the original user went through before ever
+seeing a program, and it is what makes the result a program for
+*this* person rather than a template with their name on it.
+
+**1. Conversational onboarding first — one question at a time,
+no hard-coded defaults.** Ask, in conversation (or in the app's
+first-run chat, which asks the same questions):
+name; goals (general athleticism, strength, muscle, a 10K, ski
+readiness, climbing — in their own words); issues / limitations
+to train around (knee, hamstrings, lower back, shoulder, ankle,
+something else, or nothing); training days (3–5, which days);
+experience (new, returning after a break, training regularly,
+experienced); **running baseline** (how far / how long they can
+run now, at what pace, and whether they can run 5K
+continuously); **sports** (do they ski, climb, run, hike, bike —
+and, for skiing, are they learning to carve, and when is their
+next ski trip); **facility** (full gym, dumbbells only, home,
+no equipment); and music taste (theirs, or their own playlist
+link). If an answer is vague, ask a follow-up — do not guess a
+baseline, a ski date, or a load. Save the answers with
+`completeProfile`. Nothing here defaults to any one person's
+goals, issues, or music.
+
+**2. In-depth AI analysis BEFORE any program is given.** Do not
+pick a template and hand it over. Before composing a single day,
+analyse the person's goals against the research library in
+[`docs/research/`](docs/research/) and write the analysis down
+in plain words, citing the report each claim comes from:
+- **Whole-body audit.** From `getExerciseCatalog`, count every
+  muscle group in direct vs indirect (fractional) sets per week
+  — chest, front / side / rear delts, lats, upper and lower back,
+  biceps, triceps, forearms and grip, glutes, glute medius,
+  adductors, quads, hamstrings (hinge *and* knee-flexion),
+  calves, tibialis, abs, obliques, hip flexors, rotator cuff.
+  Flag any group with no direct work, or below its minimum
+  effective dose, for two weeks running. The audit method is in
+  [`docs/research/comprehensive-full-body-plans-and-arms/report.md`](docs/research/comprehensive-full-body-plans-and-arms/report.md)
+  (§5, fractional counting: prime mover 1.0, secondary 0.5).
+- **Science check.** Volume per muscle per week, progression
+  (double progression, RPE), deload every 4th week cutting
+  volume ~40–50% at the same loads, taper ~20–40% before a test,
+  long-run steps of ~0.5 mi with cutbacks, concurrent training
+  (lift first / separate by hours where possible), tendon and
+  prehab rules (strength at length, isometric holds, pain ≤3/10),
+  and ski in-season rules if relevant (half leg volume, no heavy
+  legs 48h before / 72h after skiing). Sources:
+  [`docs/research/athlete-workout-planning-science/report.md`](docs/research/athlete-workout-planning-science/report.md),
+  [`docs/research/comprehensive-full-body-plans-and-arms/report.md`](docs/research/comprehensive-full-body-plans-and-arms/report.md),
+  [`docs/research/program-science-check/report.md`](docs/research/program-science-check/report.md),
+  [`docs/research/ski-strength-mobility-carving/report.md`](docs/research/ski-strength-mobility-carving/report.md)
+  and [`docs/research/ski-workouts-and-dryland/report.md`](docs/research/ski-workouts-and-dryland/report.md).
+- **Gaps and conflicts between goals.** Name them out loud:
+  ski readiness now vs a 10K later, climbing grip vs heavy
+  deadlifts in the same week, three goals competing for the same
+  legs and recovery. Decide — and say — which goal leads this
+  block, what is maintenance this block, and what is *not*
+  trained this block, and why. Block length follows the goal:
+  12 weeks for a first 10K from a 5K base, 16 weeks from very
+  little running or for a ski preseason, 20 weeks for a full
+  off-season build — see the goal gates in the comprehensive
+  full-body report (§6.5).
+- **What kind of training fits.** Compare the person's goals,
+  days, and facility against the workout types in
+  [`docs/research/different-workout-types/report.md`](docs/research/different-workout-types/report.md)
+  and the athleticism evidence in
+  [`docs/research/overall-athleticism/report.md`](docs/research/overall-athleticism/report.md)
+  — and against the psychology in
+  [`docs/research/workout-psychology-and-behaviour/report.md`](docs/research/workout-psychology-and-behaviour/report.md)
+  (habits, implementation intentions, softer weekly score, no
+  daily streak as the headline). A routine that ignores how
+  people actually stick to training is not a good routine, however
+  scientific its sets and reps are.
+
+**3. Only then build the personalised program and daily
+schedule** from the exercise database (`getExerciseCatalog`),
+day by day, saving it with `savePersonalRoutine`. One primary
+lift per strength day; warm-up → heaviest / plyo first →
+accessories → core and mobility → conditioning last; superset
+blocks of at most 4 exercises, exactly 1 plyo drill per block,
+done first; stretches that target the day's staple — dynamic
+warm-up at the front, static cool-down at the end, aimed at the
+muscles worked that day. Every day carries a one-line **"Why
+today"** (phase + what the day is for), and the reasoning /
+sources are shown, not hidden. Verify the built program with
+`bun run scripts/program-audit.ts` — deloads, taper, long-run
+steps, test-week legs, knee caps, warm-up rules — and fix what
+fails before the person ever sees it. See
+[RESEARCH.md](RESEARCH.md) for the full routine-building recipe.
+
+**4. No template-picking, no single hard-coded routine, no
+exercise added just because it was mentioned.** The base
+template in `client/src/program.ts` is a starting point and a
+fallback, not the answer. Check every exercise against the
+research first — if the evidence does not support it for this
+person's goals, issues, and week, it does not go in. If the
+person mentions an exercise, check it online / in the research
+before adding it; the program must make sense per day and
+overall per week, on logic and science, not on a name-drop.
+
+**5. Testing, progression, and life-happens are part of the
+program, not an afterthought.** Baseline tests in the Coach tab
+(5K time, bench / squat / deadlift 5RM, ankle dorsiflexion,
+single-leg balance), re-tested every 4–6 weeks; auto-progression
+with RPE (add load only at the top of the rep range at RPE ≤7);
+and one revised week when life happens (missed / sick / sore /
+travelling). See "What's new — coaching update" below.
+
 ## Set it up in Muse
 
 1. Give your Muse access to this repo (share the repo link in
@@ -23,12 +134,24 @@ experience, and your music taste.
    - How would you describe where you're starting from?
    - What do you want in your ears while you train? (your taste,
      or your own Spotify / Apple Music playlist link)
-3. From your answers, Muse saves your profile
-   (`completeProfile`), reads the exercise database
-   (`getExerciseCatalog`) and the research in
-   [`docs/research/`](docs/research/), and composes your routine
-   day by day, saving it with `savePersonalRoutine`. See
-   [RESEARCH.md](RESEARCH.md) for how that composition works.
+   Then, before any program is given, Muse asks the follow-ups
+   the analysis needs and does the analysis in
+   "How the program is selected" above: your **running baseline**
+   (how far / long you can run now, and at what pace), your
+   **sports** (ski, climb, run, hike, bike — and for skiing,
+   carving and your next trip), and your **facility** (full gym,
+   dumbbells only, home, no equipment). The in-app first-run chat
+   asks the six questions above; the follow-ups happen in
+   conversation with Muse, which is where the analysis lives.
+3. From your answers, Muse first analyses your goals against the
+   research (whole-body audit, science check, gaps and conflicts
+   between goals — see "How the program is selected" above),
+   writes that analysis down in plain words with its sources,
+   and only then saves your profile (`completeProfile`), reads
+   the exercise database (`getExerciseCatalog`) and the research
+   in [`docs/research/`](docs/research/), and composes your
+   routine day by day, saving it with `savePersonalRoutine`.
+   See [RESEARCH.md](RESEARCH.md) for how that composition works.
 4. Open the tracker. Your week sits on your days, sessions open
    at the right size for your experience (low-impact by default
    if you flagged a knee or ankle), and the playlist buttons play
@@ -118,7 +241,6 @@ carries a one-line **"Why today"** on the day sheet.
   athleticism, workout types, and more.
 - [RESEARCH.md](RESEARCH.md) — research index and the
   routine-building recipe for agents.
-- [DATA-PLAN.md](DATA-PLAN.md) — provenance: which sources fed
   which defaults, and how findings were applied.
 
 ## Updating your install (for a friend's Muse)

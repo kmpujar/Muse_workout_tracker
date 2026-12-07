@@ -38,3 +38,14 @@ via `savePersonalRoutine` (replaces defaults day by day;
 person's goals, issues, or music as defaults for the next. Installs
 predating setup carry a legacy profile (migration 0008) and keep
 their program, schedule, and music untouched. See README.md.
+
+**Program selection is analysis-first, and it is a must.** No
+program is given until the analysis is done: onboarding, then
+follow-ups (running baseline, sports, facility), then an in-depth
+analysis against `docs/research/` (whole-body audit, science
+check, gaps and conflicts between goals) written down with its
+sources, and only then the personalised routine from the exercise
+database. No template-picking, no exercise added just because it
+was mentioned. Full rule: README.md ("How the program is
+selected") and RESEARCH.md ("How an agent selects and builds a
+program — analysis first").

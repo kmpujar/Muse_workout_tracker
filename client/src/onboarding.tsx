@@ -5,6 +5,15 @@
 // the completeProfile action; this is the in-app path for someone
 // who opens the tracker first. Nothing is pre-filled with anyone
 // else's goals, issues, or music.
+//
+// These six questions are only the first half. No program is given
+// until the analysis is done: after this chat, Muse must ask the
+// follow-ups the analysis needs (running baseline, sports,
+// facility), analyse the person's goals against docs/research/
+// (whole-body audit, science check, gaps and conflicts between
+// goals), write that analysis down with its sources, and only then
+// build the personalised routine from the exercise database. See
+// README.md ("How the program is selected") and RESEARCH.md.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -586,8 +595,14 @@ export function OnboardingChat({
             })}
           </ul>
           <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-            These are the base sessions on your days. Ask Muse to build your routine
-            from the exercise database — for your goals
+            These are the base sessions on your days — not your
+            program yet. Before any program is given, Muse analyses
+            your goals against the research (whole-body audit,
+            science check, gaps between goals), asks about your
+            running baseline, sports, and facility, and writes
+            that analysis down with its sources. Then it builds
+            your routine from the exercise database — for your
+            goals
             {answers.issues.some((i) => i !== "none")
               ? ", training around what you flagged"
               : ""}
